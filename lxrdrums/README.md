@@ -1,8 +1,8 @@
 # eDrumSynth
 
-Version 0.3.1 (the LXR's own step sequencer in the plugin; v2.1: the "LXR
+Version 0.3.2 (the LXR's own step sequencer in the plugin; v2.1: the "LXR
 CC" switch; v2: engines per voice slot, MIDI modes, kit presets and the kit
-converter; changes: [Changes in 0.3.1](#changes-in-031), [Changes in
+converter; changes: [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
 0.3.0](#changes-in-030), [Changes in
 0.2.0](#changes-in-020), [Changes in 0.1.0](#changes-in-010)). The
 sequencer, its panel ports and its state: [The sequencer](#the-sequencer);
@@ -119,7 +119,7 @@ controls per page ("Bass Drum LFO 1", "Bass Drum LFO 2"):
 
 The voices in track order (bass drum, tom 1, tom 2, snare, cymbal, hi-hat),
 each 14 pages, then FX Bus and Master: 68 groups, 89 pages. Then the
-sequencer's panel (0.3.0, ports 309..417): 9 input groups (Seq Transport,
+sequencer's panel (0.3.0, ports 309..424 (418-424 since 0.3.2)): 9 input groups (Seq Transport,
 Pattern, Select, Step, Step Locks, Track, Mutes, Step Buttons, Actions: 54
 controls, 15 pages) and 4 output groups (55 monitors). The list:
 `build/gen_ttl --pages`; the panel: [SEQUENCER_PLAN.md §9](SEQUENCER_PLAN.md).
@@ -496,6 +496,13 @@ The tests don't run jalv or anything that creates a JACK client.
 `edrumsynth-VERSION.tar.gz` (HEAD, or the working tree; `lxrdrums/` and
 `common/`) and its sha512sum line; `packaging/APKBUILD` is the draft recipe for nura-builds
 (`aports/lv2/edrumsynth-lv2/`, `arch="all"`, CMake, ctest in `check()`).
+
+## Changes in 0.3.2
+
+- Seven outputs `seq_out_len_bd` .. `seq_out_len_hho` (ports 418-424, in
+  Seq Positions): each track's length in the edited pattern, so a grid can
+  shade every row past its own length (only the edited track's length was
+  shown before). Indices and symbols before them unchanged.
 
 ## Changes in 0.3.1
 

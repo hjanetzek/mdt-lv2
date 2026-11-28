@@ -754,6 +754,7 @@ static void writePanel (EDrumSynth *s, uint32_t frames)
 	{
 		setOutput (s, EDS_P_OUT_POS_BD + t, st.step[t]);
 		setOutput (s, EDS_P_OUT_GRID_BD + t, lxr_seq_step_mask (edit, (uint8_t) t, first));
+		setOutput (s, EDS_P_OUT_LEN_BD + t, lxr_seq_track_length (edit, (uint8_t) t));
 	}
 	setOutput (s, EDS_P_OUT_MASK, lxr_seq_step_mask (edit, track, first));
 	for (int i = 0; i < 16; i++)

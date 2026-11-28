@@ -523,7 +523,7 @@
 	doap:homepage <https://github.com/hjanetzek/mdt-lv2> ;
 	doap:shortdesc "Synthesized drums" ;
 	lv2:minorVersion 3 ;
-	lv2:microVersion 1 ;
+	lv2:microVersion 2 ;
 	rdfs:comment "Synthesized drums: six voices (bass drum, two toms, snare, cymbal, hi-hat closed and open) from MicroDexed-touch's drum engine, the voices of the OpenElixir-02 firmware (based on the open source LXR V2 firmware by Erica Synths). Each voice runs a drum, snare, cymbal or hi-hat engine. General MIDI drum notes, or channels 1-7 playing the voices chromatically; every voice parameter as a control. The LXR's step sequencer (patterns with parameter locks, flams, probabilities, kits per pattern, songs) following the host's transport, edited through the Seq controls; the project is the plugin's state." ;
 	lv2:requiredFeature urid:map ;
 	lv2:optionalFeature lv2:hardRTCapable , lv2:isLive ;
@@ -5372,4 +5372,75 @@
 		lv2:portProperty lv2:integer ;
 		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_read> ;
 		lv2:displayPriority 91
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 418 ;
+		lv2:symbol "seq_out_len_bd" ;
+		lv2:name "Length BD" ;
+		rdfs:comment "the track's length in the edited pattern" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 100
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 419 ;
+		lv2:symbol "seq_out_len_t1" ;
+		lv2:name "Length T1" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 99
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 420 ;
+		lv2:symbol "seq_out_len_t2" ;
+		lv2:name "Length T2" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 98
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 421 ;
+		lv2:symbol "seq_out_len_sd" ;
+		lv2:name "Length SD" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 97
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 422 ;
+		lv2:symbol "seq_out_len_cy" ;
+		lv2:name "Length CY" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 96
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 423 ;
+		lv2:symbol "seq_out_len_hhc" ;
+		lv2:name "Length HHC" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 95
+	] , [
+		a lv2:OutputPort , lv2:ControlPort ;
+		lv2:index 424 ;
+		lv2:symbol "seq_out_len_hho" ;
+		lv2:name "Length HHO" ;
+		lv2:minimum 1 ;
+		lv2:maximum 64 ;
+		lv2:portProperty lv2:integer ;
+		pg:group <https://github.com/hjanetzek/mdt-lv2/edrumsynth#seq_positions> ;
+		lv2:displayPriority 94
 	] .

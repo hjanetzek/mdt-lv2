@@ -11,7 +11,7 @@
 #define EDS_PORT_CONTROL0	3
 #define EDS_NUM_CONTROLS	306
 #define EDS_PORT_PANEL0		(EDS_PORT_CONTROL0 + EDS_NUM_CONTROLS)	/* the sequencer's panel */
-#define EDS_NUM_PANEL		109
+#define EDS_NUM_PANEL		116
 #define EDS_NUM_PORTS		(EDS_PORT_PANEL0 + EDS_NUM_PANEL)
 
 #define EDS_SLOTS		6
@@ -470,6 +470,13 @@ enum
 	EDS_P_OUT_LOCK1_VALUE,		/* 415 seq_out_lock1_value */
 	EDS_P_OUT_LOCK2_TARGET,		/* 416 seq_out_lock2_target */
 	EDS_P_OUT_LOCK2_VALUE,		/* 417 seq_out_lock2_value */
+	EDS_P_OUT_LEN_BD,			/* 418 seq_out_len_bd */
+	EDS_P_OUT_LEN_T1,			/* 419 seq_out_len_t1 */
+	EDS_P_OUT_LEN_T2,			/* 420 seq_out_len_t2 */
+	EDS_P_OUT_LEN_SD,			/* 421 seq_out_len_sd */
+	EDS_P_OUT_LEN_CY,			/* 422 seq_out_len_cy */
+	EDS_P_OUT_LEN_HHC,			/* 423 seq_out_len_hhc */
+	EDS_P_OUT_LEN_HHO,			/* 424 seq_out_len_hho */
 };
 
 static const eds_panel_port eds_panel[EDS_NUM_PANEL] = {
@@ -582,6 +589,13 @@ static const eds_panel_port eds_panel[EDS_NUM_PANEL] = {
 	{    0.0f,   127.0f,    0.0f, 1, 0 },	/* seq_out_lock1_value */
 	{    0.0f,   228.0f,    0.0f, 1, 3 },	/* seq_out_lock2_target */
 	{    0.0f,   127.0f,    0.0f, 1, 0 },	/* seq_out_lock2_value */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_bd */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_t1 */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_t2 */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_sd */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_cy */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_hhc */
+	{    1.0f,    64.0f,   16.0f, 1, 0 },	/* seq_out_len_hho */
 };
 
 #endif

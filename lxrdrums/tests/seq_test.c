@@ -1297,6 +1297,8 @@ static void panelJob (void *arg, th_output *out)
 	setPanel (p, "seq_track_length", 12);
 	setPanel (p, "seq_mute_sd", 1);
 	pluginRun (p, 64, NULL, 0);
+	EXPECT (panelOut (p, "seq_out_len_sd") == 12 && panelOut (p, "seq_out_len_bd") == 16 && panelOut (p, "seq_out_len_hho") == 16,
+		"track lengths %g %g %g", panelOut (p, "seq_out_len_sd"), panelOut (p, "seq_out_len_bd"), panelOut (p, "seq_out_len_hho"));
 	EXPECT (panelOut (p, "seq_out_track_length") == 12 && panelOut (p, "seq_out_pattern_length") == 16 && panelOut (p, "seq_out_mutes") == 8,
 		"length / mutes %g %g %g", panelOut (p, "seq_out_track_length"), panelOut (p, "seq_out_pattern_length"),
 		panelOut (p, "seq_out_mutes"));

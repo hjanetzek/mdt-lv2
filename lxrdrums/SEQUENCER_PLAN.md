@@ -279,6 +279,8 @@ How the inputs act:
 | 415 | `seq_out_lock1_value` | out | integer 0..127 | the selected step's field (as the input of the same name) |
 | 416 | `seq_out_lock2_target` | out | enum 0..228 (the modulation targets, labelled as the velocity / LFO destination ports) | the selected step's field (as the input of the same name) |
 | 417 | `seq_out_lock2_value` | out | integer 0..127 | the selected step's field (as the input of the same name) |
+| | **0.3.2, appended (group Seq Positions)** | | | |
+| 418-424 | `seq_out_len_bd` .. `seq_out_len_hho` | out | integer 1..64 | each track's length in the edited pattern (a grid shades every row past its length) |
 
 
 ## 10. Implementation notes (2026-11-28)

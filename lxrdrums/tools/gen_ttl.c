@@ -56,7 +56,7 @@
 #define BINARY		"edrumsynth.so"
 #define TTL		"edrumsynth.ttl"
 #define MINOR_VERSION	3
-#define MICRO_VERSION	1
+#define MICRO_VERSION	2
 
 #define MAX_PORTS	400
 #define MAX_GROUPS	96
@@ -992,6 +992,13 @@ static void collectPanel (void)
 	addPanel ("seq_out_lock1_value", "Step Lock 1 Value", PG_READ, PK_INT, 0, 127, 0, NULL, NULL);
 	addPanel ("seq_out_lock2_target", "Step Lock 2", PG_READ, PK_ENUM, 0, 0, 0, "@targets", NULL);
 	addPanel ("seq_out_lock2_value", "Step Lock 2 Value", PG_READ, PK_INT, 0, 127, 0, NULL, NULL);
+	// 0.3.2, appended (the indices before stay): each track's length in
+	// the edited pattern, so a grid can shade every row past its length
+	for (int t = 0; t < 7; t++)
+	{
+		addPanelN ("seq_out_len_%s", "Length %s", trackAbbr[t], t, PG_POSITIONS, PK_INT, 1, 64, 16,
+			   t == 0 ? "the track's length in the edited pattern" : NULL);
+	}
 
 	for (int i = 0; i < numPanel; i++)
 	{
