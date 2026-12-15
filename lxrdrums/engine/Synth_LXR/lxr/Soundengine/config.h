@@ -91,7 +91,16 @@
 #define LXR_SAMPLE_RATE		44100
 #endif
 #endif
-#define REAL_FS				((float)LXR_SAMPLE_RATE)
+// LV2: the rate is a run-time value, set before the engine starts
+// (lxr_engine_set_rate(), src/lxr_engine.c; default LXR_SAMPLE_RATE).
+// Where the LXR counts in samples or engine blocks with steps tuned for
+// 44.1 kHz (the EGs, the transient samples, the decimation, the limiter, the
+// delay's longest time), the steps are scaled by LXR_RATE_SCALE (44100 /
+// REAL_FS: exactly 1 at 44.1 kHz, so the sound there is unchanged)
+extern float lxr_realFs;
+extern float lxr_rateScale;
+#define REAL_FS				lxr_realFs
+#define LXR_RATE_SCALE		lxr_rateScale
 #define REAL_FS2			(REAL_FS/2.f)
 													  	// this is the real sample rate our system is running
 //the number of drum voices (bd tom1 tom2)

@@ -19,10 +19,15 @@
 #include "Soundengine/config.h"
 
 //32768 * 2 = 65536 byte = 64kb => 0,74	sec mono delay or 0,37	sec stereo delay
-#define FX_BUFFER_SIZE 0x7FFF//32768 //must be power of to for masking!
+//LV2: FX_BUFFER_SIZE (the mask of the part used) depends on the engine's rate:
+//0x7FFF at 44.1 kHz (the LXR's), at higher rates the power of two that holds
+//the same 0.74 s (lxr_engine_set_rate()); FX_BUFFER_MAX: the largest (96 kHz)
+#define FX_BUFFER_MAX 0x1FFFF
+extern uint32_t fx_bufferMask;
+#define FX_BUFFER_SIZE fx_bufferMask //must be power of to for masking!
 
 //For delay an in16_t buffer would be more performant, but since the reverb uses flt16, we can save on an initial buffer clear to prevent NaN injection poisoning the buffer
-extern LXR_FX_RAM __fp16 FX_BUFFER[FX_BUFFER_SIZE+1];	// MDT: LXR_FX_RAM (was INDTCMZ)
+extern LXR_FX_RAM __fp16 FX_BUFFER[FX_BUFFER_MAX+1];	// MDT: LXR_FX_RAM (was INDTCMZ) (LV2: FX_BUFFER_MAX)
 
 //because we have 17 delay units using the memory in the reverb
 //must be masking compatible pow2-1

@@ -55,8 +55,8 @@
 #define NAME		"eDrumSynth"
 #define BINARY		"edrumsynth.so"
 #define TTL		"edrumsynth.ttl"
-#define MINOR_VERSION	3
-#define MICRO_VERSION	2
+#define MINOR_VERSION	4
+#define MICRO_VERSION	0
 
 #define MAX_PORTS	400
 #define MAX_GROUPS	96

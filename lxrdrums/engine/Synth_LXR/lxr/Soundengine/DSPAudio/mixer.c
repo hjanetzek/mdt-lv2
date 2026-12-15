@@ -71,6 +71,14 @@ IN_ITCM_RAM void mixer_decimateBlock(const uint8_t voiceNr, int16_t* buffer)
 {
 	uint8_t i;
 	float phaseInc = mixer_decimation_rate[voiceNr]*mixer_decimation_rate[6];
+	//LV2: the rate is a fraction of 44.1 kHz: scaled to the engine's rate
+	//(LXR_RATE_SCALE); full rate (1) stays every sample
+	if(phaseInc < 1.f)
+	{
+		phaseInc *= LXR_RATE_SCALE;
+		if(phaseInc > 1.f)
+			phaseInc = 1.f;
+	}
 	for(i=0;i<OUTPUT_DMA_SIZE;i++)
 	{
 		mixer_decimation_cnt[voiceNr] += phaseInc;
@@ -502,7 +510,7 @@ IN_ITCM_RAM static inline void mixer_addDataToOutput(uint8_t dest, const float p
  * scale (no clipping), and then recovers smoothly. */
 #define MIXER_LIMITER_THRESHOLD	32768.f
 //gain recovery per sample: 1-exp(-1/(0.1s * REAL_FS)), i.e. ~100 ms time constant
-#define MIXER_LIMITER_RELEASE	0.000227f
+#define MIXER_LIMITER_RELEASE	(0.000227f*LXR_RATE_SCALE)	//LV2: per sample at 44.1 kHz: scaled to the rate
 
 INDTCM float mixer_limiterGain[2] = {1.f, 1.f};
 

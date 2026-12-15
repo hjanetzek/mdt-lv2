@@ -147,23 +147,31 @@ double slopeEg2_calcTime(uint8_t data2, double amount)
 
 }
 //--------------------------------------------------
+//LV2: the EG steps once per engine block, by a step tuned for 44.1 kHz: scaled
+//to the engine's rate (LXR_RATE_SCALE, exactly 1 at 44.1 kHz). A step of 1
+//(attack or decay 0: instant, one block) stays 1.
+static double slopeEg2_rateStep(double step)
+{
+	return step < 1.0 ? step * LXR_RATE_SCALE : step;
+}
+//--------------------------------------------------
 IN_ITCM_RAM void slopeEg2_setAttack(SlopeEg2* eg, uint8_t data2, uint8_t isSync)
 {
-	eg->attack = slopeEg2_calcTime(data2,TIME_K_ATTACK);
+	eg->attack = slopeEg2_rateStep(slopeEg2_calcTime(data2,TIME_K_ATTACK));	//LV2: rate
 	if(isSync)
 		eg->attack /= 16;
 };
 //--------------------------------------------------
 IN_ITCM_RAM void slopeEg2_setDecay(SlopeEg2* eg, uint8_t data2, uint8_t isSync)
 {
-	eg->decay = slopeEg2_calcTime(data2,TIME_K_DECAY);
+	eg->decay = slopeEg2_rateStep(slopeEg2_calcTime(data2,TIME_K_DECAY));	//LV2: rate
 	if(isSync)
 			eg->decay /= 16;
 };
 //--------------------------------------------------
 double slopeEg2_calcDecay(uint8_t data2)
 {
-	return slopeEg2_calcTime(data2,TIME_K_DECAY);
+	return slopeEg2_rateStep(slopeEg2_calcTime(data2,TIME_K_DECAY));	//LV2: rate
 };
 //--------------------------------------------------
 IN_ITCM_RAM void slopeEg2_setSlope(SlopeEg2* eg, uint8_t data2)

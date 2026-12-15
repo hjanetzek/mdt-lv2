@@ -1,8 +1,9 @@
 # eDrumSynth
 
-Version 0.3.2 (the LXR's own step sequencer in the plugin; v2.1: the "LXR
-CC" switch; v2: engines per voice slot, MIDI modes, kit presets and the kit
-converter; changes: [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
+Version 0.4.0 (the engine at the host's rate, synced with MDT; 0.3: the
+LXR's own step sequencer in the plugin; v2.1: the "LXR CC" switch; v2:
+engines per voice slot, MIDI modes, kit presets and the kit converter;
+changes: [Changes in 0.4.0](#changes-in-040), [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
 0.3.0](#changes-in-030), [Changes in
 0.2.0](#changes-in-020), [Changes in 0.1.0](#changes-in-010)). The
 sequencer, its panel ports and its state: [The sequencer](#the-sequencer);
@@ -62,7 +63,7 @@ on (below; Zynthian MIDI-learns the controls instead); `src/notemap.h`.
 | 46 | hi-hat open (closed and open choke each other) |
 
 Events take effect at the next 64-frame engine block (1.45 ms at 44.1 kHz,
-as the LXR); the timing doesn't depend on the host's block size. A
+as the LXR; 1.33 ms at 48 kHz); the timing doesn't depend on the host's block size. A
 `time:Position` with `time:beatsPerMinute` sets the tempo the LFOs' clock
 sync follows (else 120).
 
@@ -338,8 +339,9 @@ songs end or loop. Plan and notes: [SEQUENCER_PLAN.md](SEQUENCER_PLAN.md)
   `seq_play` and `seq_tempo`. Off: MIDI only (0.2.0).
 - **Timing**: the LXR's 96 PPQ clock, a tick per engine block at most:
   steps play at the first engine block at or after their time (0-1.45 ms
-  late), measured where the block is heard (the resampler's delay
-  compensated); bit exact against the engine's sequencer at 44.1 kHz.
+  late at 44.1 kHz, 0-1.33 ms at 48 kHz), measured where the block is heard
+  (at rates through the resampler its delay compensated); bit exact
+  against the engine's sequencer at 44.1 kHz.
 - **Panel** (the Seq groups, 15 Zynthian pages; outputs for a widget): the
   pattern to play, song mode and song, kit autoload; the edited pattern,
   track, page and step; 16 step buttons; the step's velocity, note,
@@ -392,12 +394,21 @@ reference. A real LXR project is about 240 KB of state.
 
 ## Audio
 
-The engine renders 64-frame blocks of 16 bit stereo at a fixed 44.1 kHz
-when the output needs them; at other host rates (48 kHz on the device) a
-polyphase FIR resampler (`src/resampler.c`: Kaiser windowed sinc, 48 taps
-per phase, exact phases for 44.1 -> 48 kHz, interpolated phases for odd
-rates) converts them; at 44.1 kHz the output is the engine's, bit exact.
-At 48 kHz / 960 frames per period that is 13 or 14 engine blocks per period.
+The engine renders 64-frame blocks of 16 bit stereo when the output needs
+them, at the host's rate from 44.1 to 96 kHz (48 kHz on the device): its
+rate is a run-time value, and the steps the LXR tuned for 44.1 kHz (EGs,
+transient samples, filters, decimation, the FX bus' fixed coefficients and
+longest delay, the limiter) follow it, so it sounds as at 44.1 kHz
+(measured per voice and feature: `PLAN.md` §17; what remains: the noise
+and the highest oscillators alias less, EG curves within 1 % at 88.2 / 96
+kHz). At 44.1 kHz the output is the LXR engine's, bit exact. At 48 kHz /
+960 frames per period that is 15 engine blocks per period. At other rates
+(below 44.1 or above 96 kHz) the engine runs at 44.1 kHz and a polyphase
+FIR resampler (`src/resampler.c`: Kaiser windowed sinc, 48 taps per
+phase, interpolated phases for odd rates) converts its output.
+While nothing sounds the engine skips its blocks (after a second of
+silence: MDT's silence skipping), so an idle instance costs about 5 % of
+a playing one.
 `run()` does no allocations, locks, file I/O or libm calls of its own and
 sets an engine parameter only when its port's rounded value changed.
 
@@ -445,9 +456,12 @@ Tests (`ctest`; the validators are skipped when not installed):
   (coarse, FM Freq, Mod Osc Freq 1 / 2 as the engine moves them; every
   engine on every track, also limited at the range's ends: the converter's
   tuning folds); at 48 kHz blocks of 1, 64, 333, 480,
-  960, 1001 and 4096 frames give the same signal, no NaN or clipping; the
-  bass drum's pitch and level at 22.05 to 192 kHz match 44.1 kHz (1 %, 0.5
-  dB); a second instance is refused; LXR CC: off, CCs and NRPNs change
+  960, 1001 and 4096 frames give the same signal, no NaN or clipping; at
+  48, 88.2 and 96 kHz the plugin is the engine run at that rate (bit
+  exact), and the kit scenario's level in every 10 ms (above -40 dBFS,
+  without a hit's start) is within 1.5 dB of 44.1 kHz's; the bass drum's
+  pitch and level at 22.05 to 192 kHz match 44.1 kHz (0.1 % where the
+  engine runs at the rate, 1 % resampled; 0.5 dB); a second instance is refused; LXR CC: off, CCs and NRPNs change
   nothing; on, they render bit exact as the engine driven by
   `lxr_engine_midi_cc()` (several host blocks, several channels), the
   engine selection NRPN changes nothing. It prints the CPU time per sample.
@@ -485,6 +499,17 @@ Tests (`ctest`; the validators are skipped when not installed):
   exact as the engine with the project read from the files;
   `sord_validate_project`; `lilv_preset` (with lilv): the preset restored
   through lilv as jalv does.
+- `rates` (with Python 3; `tests/rate_eval.c`, `tests/check_rates.py`):
+  the engine at 48, 88.2 and 96 kHz against 44.1 kHz, per voice and
+  feature: oscillator and FM pitch, amp EG attack and decay, the mod EG's
+  pitch sweep, the transient samples' length at three pitches, the snap's
+  pitch integral, LFO rates (free, synced), filter gains (LP, BP, HP,
+  resonance), decimation rates, the delay's echo times, the limiter's
+  recovery, the DJ filter, the distortion, the snare's noise (the table:
+  `PLAN.md` §17).
+- `silence_skip`: the engine with and without MDT's silence skipping
+  (`LXR_SKIP_SILENCE` 1 / 0; the drum engine on every slot, every FX type,
+  the DJ filter, the decimation): the same output.
 - `resampler`: sines through the resampler (44.1 -> 48, 47.999, 96, 32
   kHz): gain, phase, and the rest (aliasing, images, noise) below -80 dB.
 
@@ -496,6 +521,20 @@ The tests don't run jalv or anything that creates a JACK client.
 `edrumsynth-VERSION.tar.gz` (HEAD, or the working tree; `lxrdrums/` and
 `common/`) and its sha512sum line; `packaging/APKBUILD` is the draft recipe for nura-builds
 (`aports/lv2/edrumsynth-lv2/`, `arch="all"`, CMake, ctest in `check()`).
+
+## Changes in 0.4.0
+
+- The engine runs at the host's rate from 44.1 to 96 kHz, sounding as at
+  44.1 kHz (its rate a run-time value: `engine/Synth_LXR/ORIGIN.md`,
+  `PLAN.md` §17); the resampler only for other rates. At 48 kHz the output
+  is no longer the 44.1 kHz engine resampled, but the same sound within
+  the measured tolerances.
+- The engine synced with MicroDexed-touch: silent voices are not rendered
+  and silent blocks are skipped (desktop, 48 kHz: idle 195 -> 7 ns per
+  sample, playing 196 -> 92); the noise of the snare, cymbal and hi-hat
+  engines draws other random numbers than 0.3.2's (the same noise).
+- Desktop CPU (x86_64, ns per output sample, median of 5): 44.1 kHz idle
+  182 -> 10, playing 186 -> 95; 48 kHz idle 195 -> 7, playing 196 -> 92.
 
 ## Changes in 0.3.2
 

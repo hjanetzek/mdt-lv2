@@ -11,7 +11,9 @@ same pattern (§10).
 Status: steps 1-4 implemented (2026-11-22; notes: §11). Implementation: §9.
 v2 (0.1.0, §13) implemented on the desktop 2026-11-25 (notes: §14); armv7
 build and phone check open. 0.2.0: §15. 0.3.0 (the LXR's sequencer in the
-plugin, desktop-tested 2026-11-28): `SEQUENCER_PLAN.md`.
+plugin, desktop-tested 2026-11-28): `SEQUENCER_PLAN.md`. 0.4.0 (2026-12-15,
+desktop-tested): the engine synced with MDT (silence skipping) and at the
+host's rate (§17; decision 3 revised).
 
 ## 1. Facts this plan rests on
 
@@ -109,6 +111,10 @@ session):
    sound exact. A fixed-ratio polyphase FIR (44100 → 48000 = 147:160, and a
    general fractional one for other rates) costs a few MAC per output sample
    and is NEON friendly. Revisit only if the phone measurement says so.
+   **Revised in 0.4.0 (§17)**: the engine's rate is a run-time value and
+   the per-sample / per-block steps follow it (`LV2:` changes): the
+   engine runs at the host's rate from 44.1 to 96 kHz with the measured
+   sound of 44.1 kHz; the resampler stays for other rates.
 4. **Stock engines in v1, no engine selection.** The ports are static, but
    an engine change changes what the slot's engine-specific parameters mean
    (and resets them). v1 exposes the stock-engine parameters with their
@@ -612,3 +618,135 @@ OpenElixir-02's step sequencer in the engine copy and the plugin (Host /
 Internal clock, the project as LV2 state, the panel ports, the project to
 preset tool): `SEQUENCER_PLAN.md` (§9 the ports, §10 the implementation
 notes). The engine copy's `LV2:` changes: `engine/Synth_LXR/ORIGIN.md`.
+
+
+## 17. 0.4.0 (2026-12-15): MDT sync, the engine at the host's rate
+
+### 17.1 The sync
+
+MDT's `Synth_LXR` changes since the copy (silence skipping, `LXR_SAMPLE_RATE`)
+merged three-way, no conflicts (`engine/Synth_LXR/ORIGIN.md`). The skipping
+is bit exact for the drum engine and every FX type (test `silence_skip`);
+the noise voices' random numbers differ (one shared generator no longer
+advanced by silent voices), so the plugin's output with snare, cymbal or
+hi-hat engines differs from 0.3.2's from the first block (50 ms levels
+within 0.55 dB, overall 0.03 dB). Built with `-DLXR_SKIP_SILENCE=0` it is
+0.3.2's bit for bit (16 renders at 44.1 and 48 kHz, every FX type). The
+plugin's tests compare it with the engine it is built with, so they did
+not need changes.
+
+### 17.2 Does the engine sound the same at 48 kHz?
+
+Measured with `tests/rate_eval.c` (the engine alone, one voice or feature
+at a time, values in physical units) at 44.1 kHz and at other rates, first
+with only `REAL_FS` following the rate (as MDT's `LXR_SAMPLE_RATE` does),
+then with the 0.4.0 changes. The differences from 44.1 kHz (relative,
+or in dB for the dB rows):
+
+| Measurement | 44.1 kHz | 48 kHz, `REAL_FS` only | 48 kHz, 0.4.0 | 96 kHz, `REAL_FS` only | 96 kHz, 0.4.0 |
+|---|---|---|---|---|---|
+| osc_hz_coarse31 | 48.99 | +0.0 % | +0.00 % | +0.0 % | -0.00 % |
+| osc_hz_coarse60 | 261.56 | +0.0 % | +0.00 % | +0.0 % | +0.00 % |
+| osc_hz_coarse100 | 2636.40 | -0.0 % | -0.00 % | -0.0 % | -0.00 % |
+| ampeg_decay40_ms_20dB | 579.00 | -8.3 % | +0.00 % | -54.6 % | +0.78 % |
+| ampeg_decay40_ms_40dB | 645.50 | -8.3 % | +0.00 % | -54.1 % | +0.62 % |
+| ampeg_decay90_ms_20dB | 3121.50 | -8.1 % | +0.05 % | -54.2 % | +0.14 % |
+| ampeg_attack70_ms | 124.00 | -8.9 % | +0.00 % | -58.1 % | +0.00 % |
+| modeg_hz_2_12ms | 726.39 | -4.3 % | +0.02 % | -27.6 % | +0.14 % |
+| modeg_hz_20_40ms | 315.01 | -2.8 % | +0.03 % | -17.0 % | +0.07 % |
+| modeg_hz_60_100ms | 261.57 | -0.0 % | -0.00 % | -0.0 % | -0.00 % |
+| modeg_hz_settled | 261.56 | -0.0 % | +0.00 % | -0.0 % | -0.00 % |
+| fm_osc_hz | 1480.32 | +0.0 % | +0.00 % | -0.0 % | +0.00 % |
+| transient2_p0.5_ms | 99.95 | -8.1 % | +0.00 % | -54.1 % | -0.01 % |
+| transient2_p1.0_ms | 49.98 | -8.1 % | +0.00 % | -54.1 % | +0.00 % |
+| transient2_p2.0_ms | 24.97 | -8.1 % | +0.14 % | -54.1 % | +0.09 % |
+| transient5_p0.5_ms | 99.95 | -8.1 % | +0.00 % | -54.1 % | -0.01 % |
+| transient5_p1.0_ms | 49.98 | -8.1 % | +0.00 % | -54.1 % | +0.00 % |
+| transient5_p2.0_ms | 24.99 | -8.1 % | +0.05 % | -54.1 % | +0.00 % |
+| transient13_p0.5_ms | 99.41 | -8.1 % | +0.01 % | -54.1 % | -0.00 % |
+| transient13_p1.0_ms | 49.71 | -8.1 % | +0.01 % | -54.1 % | +0.01 % |
+| transient13_p2.0_ms | 24.85 | -8.1 % | +0.01 % | -54.1 % | +0.01 % |
+| snap_p0.5_integral_ms | 134.10 | -8.1 % | +0.00 % | -54.1 % | +0.00 % |
+| snap_p0.5_length_ms | 14.51 | -8.1 % | +1.06 % | -54.1 % | +1.06 % |
+| snap_p2.0_integral_ms | 48.76 | -8.1 % | +0.00 % | -54.1 % | +0.00 % |
+| snap_p2.0_length_ms | 4.35 | -8.1 % | +22.50 % | -54.1 % | +7.19 % |
+| lfo_sync0_hz | 6.57 | -0.0 % | -0.01 % | +0.0 % | +0.02 % |
+| lfo_sync4_hz | 1.00 | -0.0 % | -0.02 % | -0.0 % | -0.02 % |
+| filter_tone_hz | 2636.42 | -0.0 % | -0.00 % | -0.0 % | -0.00 % |
+| filter_t0_c60_r0_dB | -16.21 | +1.25 | +0.03 | +9.60 | +0.17 |
+| filter_t0_c80_r0_dB | -8.40 | +0.90 | +0.02 | +5.86 | +0.10 |
+| filter_t0_c70_r100_dB | -9.05 | +1.58 | +0.03 | +11.47 | +0.18 |
+| filter_t2_c60_r0_dB | -7.42 | +0.49 | +0.02 | +3.18 | +0.10 |
+| filter_t1_c90_r0_dB | -2.96 | -0.50 | +0.00 | -6.77 | +0.02 |
+| decimation_voice40_hz | 3308.57 | +8.9 % | +0.00 % | +117.8 % | +0.00 % |
+| decimation_all80_hz | 10185.71 | +8.8 % | +0.00 % | +117.7 % | +0.03 % |
+| delay_t50_echo_ms | 84.25 | -6.8 % | +0.00 % | -47.8 % | +0.00 % |
+| delay_t90_echo_ms | 143.75 | -7.7 % | -0.17 % | -50.4 % | -0.17 % |
+| delay_t120_echo_ms | 703.00 | -8.1 % | -0.04 % | -54.0 % | -0.04 % |
+| limiter_before_dB | -0.00 | -0.00 | -0.00 | +0.00 | -0.00 |
+| limiter_at_400ms_dB | -3.72 | +0.29 | -0.05 | +2.74 | -0.03 |
+| limiter_recovery_1dB_ms | 213.00 | -8.5 % | +0.00 % | -53.1 % | +0.00 % |
+| djfilter_30_dB | -18.12 | +0.03 | +0.03 | +0.16 | +0.16 |
+| djfilter_100_dB | 0.38 | +0.00 | +0.00 | +0.01 | +0.01 |
+| distortion_dB | 4.89 | +0.10 | -0.00 | +0.59 | +0.02 |
+| snare_noise_zc_hz | 3245.95 | +0.7 % | -6.76 % | +3.4 % | -19.05 % |
+| snare_noise_rms_dB | -11.40 | +0.01 | -0.07 | +0.08 | -0.23 |
+
+What depends on the rate, and how 0.4.0 handles it:
+- **Right already** (`REAL_FS`): the oscillators' and FM / mod oscillators'
+  pitch, the LFOs (`LFO_SR`, free and synced), the DJ filter, the
+  compressor, the ring modulator's carrier, the parameter one-poles built
+  with `CALC_FILTER_FREQ`, the DC blockers, the idle second.
+- **Per engine block** (the LXR's control rate: one step per 64 frames, so
+  their speed scales with the rate): the amp EG (attack, decay, the repeat),
+  the pitch / mod EG, the snap EG: steps scaled; the pitch EG's start
+  moved by the block's lead (each block uses the value at its end), the
+  snap (2-10 blocks long) averaged over the 44.1 kHz steps.
+- **Per sample, tuned for 44.1 kHz**: the transient samples (44.1 kHz data:
+  the playback step), the SVF's cutoff (a fraction of the rate), the
+  decimation's rate, the limiter's release, the delay's tone filter, the
+  distortion's tone control and the RAT's four one poles and slew limit
+  (coefficients converted, `1 - (1 - a)^(44100 / rate)`).
+- **Fixed sizes**: the FX delay line (32767 samples = its longest delay):
+  sized by the rate (a mask variable, 256 KB at most).
+- **Left as is**: the parameter smoothers' per-sample coefficients (a few
+  ms), the dither's noise shaping, the band-limited table choice, aliasing
+  (the snare's noise crosses zero 7 % less often at 48 kHz: its
+  sample-and-hold images no longer fold back above 22 kHz; level -0.07 dB).
+
+**Decision**: the engine runs at the host's rate from 44.1 to 96 kHz
+(`lxr_engine_set_rate()` at instantiate; 44.1 kHz stays bit exact), no
+resampler there; below 44.1 kHz (the filter would be limited by the Nyquist
+frequency, transients would skip samples) and above 96 kHz (the FX buffer,
+CPU) the engine runs at 44.1 kHz with the resampler as before.
+
+### 17.3 The plugin
+
+- `instantiate()`: `lxr_engine_set_rate()` with the host's rate if
+  44.1..96 kHz (an integer), else 44.1 kHz and the resampler.
+- The sequencer: its ticks per engine block from the engine's rate; the
+  host position where the next block is heard is the frames left in the
+  current block (no resampler delay). The 48 kHz onset test: 1.06 ms late
+  on every quarter (its quarters are whole blocks apart, so they land at
+  the same block phase; less than a 48 kHz block, 1.33 ms).
+- Tests: `rates` (the table's measurements at 48, 88.2, 96 kHz within
+  tolerances: 0.2-3 % or 0.5 dB at 48 kHz, three times that above),
+  `render` (48 / 88.2 / 96 kHz: the plugin bit exact against the engine
+  run at that rate; the kit scenario's 10 ms levels within 1.5 dB of 44.1
+  kHz; the bass drum's pitch within 0.1 %).
+- CPU (desktop, x86_64, `-O2`, ns per output sample, median of 5; idle =
+  no notes, playing = all tracks in 16ths at 120 bpm):
+
+  | | 0.3.2 | 0.4.0 |
+  |---|---|---|
+  | 44.1 kHz / 256, idle | 182 | 10 |
+  | 44.1 kHz / 256, playing | 186 | 95 |
+  | 48 kHz / 960, idle | 195 | 7 |
+  | 48 kHz / 960, playing | 196 | 92 |
+  | 96 kHz / 960, idle | 112 (resampled) | 7 |
+  | 96 kHz / 960, playing | 116 (resampled) | 93 |
+
+  At 48 kHz the engine renders 8.8 % more frames than at 44.1 kHz and the
+  resampler (13 % of the time on the phone, §12) is gone. On the phone to
+  be measured.
+

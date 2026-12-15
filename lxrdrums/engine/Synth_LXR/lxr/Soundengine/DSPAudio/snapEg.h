@@ -20,6 +20,7 @@
 typedef struct Snap_EG_Struct
 {
 	float value;
+	float frac;	//LV2: the part of the 44.1 kHz block of value used (other rates)
 } SnapEg;
 
 

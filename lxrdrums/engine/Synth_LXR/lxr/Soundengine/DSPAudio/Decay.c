@@ -47,6 +47,12 @@ float DecayEg_calcTime(uint8_t data2)
 void DecayEg_trigger(DecayEg* eg)
 {
 	eg->value = 1.f;
+	//LV2: each engine block uses the value at its end: half a block ahead of
+	//the block's middle. At another rate the block is shorter or longer: the
+	//start is moved by the difference (half a 44.1 kHz block minus half an
+	//engine block), so the sweep keeps its 44.1 kHz timing
+	if(LXR_RATE_SCALE != 1.f && eg->decay < 1.f)
+		eg->value -= eg->decay * (1.f / LXR_RATE_SCALE - 1.f) * 0.5f;
 };
 //-------------------------------------------------
 IN_ITCM_RAM float DecayEg_calc(DecayEg* eg)
@@ -68,7 +74,11 @@ IN_ITCM_RAM float DecayEg_calc(DecayEg* eg)
 //-------------------------------------------------
 void DecayEg_setDecay(DecayEg* eg, uint8_t data2)
 {
+	//LV2: a step per engine block, tuned for 44.1 kHz: scaled to the rate
+	//(LXR_RATE_SCALE; a step of 1, decay 0, stays instant)
 	eg->decay = DecayEg_calcTime(data2);
+	if(eg->decay < 1.f)
+		eg->decay *= LXR_RATE_SCALE;
 }
 //--------------------------------------------------
 IN_ITCM_RAM void DecayEg_setSlope(DecayEg* eg, uint8_t data2)

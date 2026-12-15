@@ -690,7 +690,7 @@ void lxr_seq_set_tempo (double bpm)
 	}
 	rebase (clockPos ());
 	clk.bpm = bpm;
-	clk.ticksPerBlock = bpm / 60.0 * LXR_SEQ_TICKS_PER_QUARTER * LXR_ENGINE_BLOCK / 44100.0;
+	clk.ticksPerBlock = bpm / 60.0 * LXR_SEQ_TICKS_PER_QUARTER * LXR_ENGINE_BLOCK / (double) lxr_engine_get_rate ();	// LV2: the engine's rate
 	if (bpm >= 1)
 	{
 		lxr_engine_set_tempo ((uint16_t) (bpm + 0.5));

@@ -36,7 +36,8 @@
 #define LOW_MAX SECONDS_TO_SAMPLES(0.02)
 
 #define HI_MIN SECONDS_TO_SAMPLES(0.02)
-#define HI_MAX FX_BUFFER_SIZE //SECONDS_TO_SAMPLES(6)
+//LV2: the LXR's 0x7FFF samples at 44.1 kHz, the same time at the engine's rate
+#define HI_MAX ((float)0x7FFF/LXR_RATE_SCALE) //SECONDS_TO_SAMPLES(6)
 
 enum DelayTypesEnum
 {

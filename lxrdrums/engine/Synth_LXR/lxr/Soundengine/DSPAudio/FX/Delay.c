@@ -15,6 +15,7 @@
 
 #include "Soundengine/DSPAudio/FX/Delay.h"
 #include "Soundengine/DSPAudio/mixer.h"
+#include <math.h>	//LV2: pow()
 
 LXR_FX_FLASH void Delay_init(Delay* d)
 {
@@ -380,6 +381,15 @@ LXR_FX_FLASH void Delay_setRange(Delay* d, float r)
 }
 LXR_FX_FLASH void Delay_setFilter(Delay* d, float f)
 {
+	//LV2: a per sample coefficient for 44.1 kHz: the same cutoff at the
+	//engine's rate (as Distortion.c's dist_rateCoff(); unchanged at 44.1 kHz)
+	if(LXR_RATE_SCALE != 1.f)
+	{
+		const double a = 1. - pow(1. - (double)(f*f), LXR_RATE_SCALE);
+		setOnePoleCoef(&d->tone, a);
+		setOnePoleCoef(&d->tone2, a);
+		return;
+	}
 	setOnePoleCoef(&d->tone, f*f);
 	setOnePoleCoef(&d->tone2, f*f);
 }

@@ -149,8 +149,36 @@ LXR_FX_FLASH float diode(float in)
 
 }
 
+//LV2: the one pole filters below (x += a * (in - x)) and the RAT's slew limit
+//have fixed per sample constants for 44.1 kHz: at another rate the same
+//time constant is a' = 1 - (1 - a)^(44100 / rate), the slew limit per sample
+//scales with the sample's duration. Exactly the constants at 44.1 kHz.
+static double dist_rateCoff(double a)
+{
+	return LXR_RATE_SCALE == 1.f ? a : 1. - pow(1. - a, LXR_RATE_SCALE);
+}
+//the tone control's coefficient (475 Hz .. 32 kHz at 44.1 kHz)
+static double dist_toneCoff(const MasterDistortion *dist)
+{
+	return dist_rateCoff(0.06537948995454451662 + dist->p2 * 0.92410701734426630737);
+}
+static double dist_ratHp1 = 0.64116641920131193922;
+static double dist_ratLp1 = (1. - 0.1025353241628911807);
+static double dist_ratHp3 = (1. - 0.99149556438154282898);
+static double dist_ratLp2 = (1. - 0.93130041642945205043);
+static double dist_ratSlew = 6.79655641141821477118;
+static void dist_rateInit(void)
+{
+	dist_ratHp1 = dist_rateCoff(0.64116641920131193922);
+	dist_ratLp1 = dist_rateCoff(1. - 0.1025353241628911807);
+	dist_ratHp3 = dist_rateCoff(1. - 0.99149556438154282898);
+	dist_ratLp2 = dist_rateCoff(1. - 0.93130041642945205043);
+	dist_ratSlew = 6.79655641141821477118 * LXR_RATE_SCALE;
+}
+
 LXR_FX_FLASH void Distortion_init(MasterDistortion *dist)
 {
+	dist_rateInit();	//LV2
 	dist->distortionType = DISTORTION_TUBE;
 	dist->drive = 1.0f;
 	dist->p1 = 1.0f;
@@ -215,7 +243,7 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 	if(dist->distortionType == DISTORTION_TUBE)
 	{
 		//--- Tone Control ---
-		const double coff = 0.06537948995454451662 + dist->p2 * 0.92410701734426630737;
+		const double coff = dist_toneCoff(dist);	//LV2: rate
 		//--------------------
 
 		const float outputModifier = (1.0+0.55*dist->p1) +0.55*dist->p1;
@@ -300,7 +328,7 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 		//x*(2-abs(x))
 
 		//--- Tone Control ---
-		const double coff = 0.06537948995454451662 + dist->p2 * 0.92410701734426630737;
+		const double coff = dist_toneCoff(dist);	//LV2: rate
 		//--------------------
 
 		if(channels==2)
@@ -402,7 +430,7 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 		const double coff = 1. - expf(-2*M_PI*tone/44140);
 #else
 		//Tone control 475 to 32000 Hz
-		const double coff = 0.06537948995454451662 + dist->p2 * 0.92410701734426630737;
+		const double coff = dist_toneCoff(dist);	//LV2: rate
 #endif
 		const double gain = 1 + dist->drive*2304;
 
@@ -447,8 +475,8 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 
 				//const double a0 = 0.64116641920131193922;
 				//const double b1 = -0.35883358079868806078;
-				dist->hp1_state[0] += 0.64116641920131193922 * (signal1 - dist->hp1_state[0]);
-				dist->hp1_state[1] += 0.64116641920131193922 * (signal2 - dist->hp1_state[1]);
+				dist->hp1_state[0] += dist_ratHp1 * (signal1 - dist->hp1_state[0]);	//LV2: rate
+				dist->hp1_state[1] += dist_ratHp1 * (signal2 - dist->hp1_state[1]);
 
 				//we now have lowpass, substract from input for HP
 				signal1 = signal1 - dist->hp1_state[0];
@@ -459,8 +487,8 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 
 				//LP/HP around opAmp
 				//1 pole LP   1/(2*pi*R_dist*0.0000001)  min = 16kHz = 0.1025353241628911807
-				dist->lp1_state[0] += (1. - 0.1025353241628911807) * (signal1 - dist->lp1_state[0]);
-				dist->lp1_state[1] += (1. - 0.1025353241628911807) * (signal2 - dist->lp1_state[1]);
+				dist->lp1_state[0] += dist_ratLp1 * (signal1 - dist->lp1_state[0]);
+				dist->lp1_state[1] += dist_ratLp1 * (signal2 - dist->lp1_state[1]);
 				signal1 = dist->lp1_state[0];
 				signal2 = dist->lp1_state[1];
 
@@ -472,8 +500,8 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 				signal2 = dist->lp1_state[1] - dist->hp2_state[1];
 				*/
 				// 1 HP poles 60Hz -> 0.99149556438154282898
-				dist->hp3_state[0] += (1. - 0.99149556438154282898) * (signal1 - dist->hp3_state[0]);
-				dist->hp3_state[1] += (1. - 0.99149556438154282898) * (signal2 - dist->hp3_state[1]);
+				dist->hp3_state[0] += dist_ratHp3 * (signal1 - dist->hp3_state[0]);
+				dist->hp3_state[1] += dist_ratHp3 * (signal2 - dist->hp3_state[1]);
 				signal1 = signal1 - dist->hp3_state[0];
 				signal2 = signal2 - dist->hp3_state[1];
 
@@ -483,8 +511,8 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 				// ~33 @ 10k
 				// ~15 @ 100k
 				// -> lp @ 500Hz -> 0.93130041642945205043
-				dist->lp2_state[0] += (1. - 0.93130041642945205043) * (signal1 - dist->lp2_state[0]);
-				dist->lp2_state[1] += (1. -0.93130041642945205043) * (signal2 - dist->lp2_state[1]);
+				dist->lp2_state[0] += dist_ratLp2 * (signal1 - dist->lp2_state[0]);
+				dist->lp2_state[1] += dist_ratLp2 * (signal2 - dist->lp2_state[1]);
 				signal1 = dist->lp2_state[0];
 				signal2 = dist->lp2_state[1];
 
@@ -502,12 +530,12 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 				// slew limit = 22.655*0.3V = 6.79655641141821477118 V/sample
 				double diff = signal1 - dist->slewState[0];
 				double sign = diff > 0 ? 1. : -1.;
-				if(fabs(diff) > 6.79655641141821477118) diff = 6.79655641141821477118 * sign;
+				if(fabs(diff) > dist_ratSlew) diff = dist_ratSlew * sign;
 				dist->slewState[0] += diff;
 
 				diff = signal2 - dist->slewState[1];
 				sign = diff > 0 ? 1 : -1;
-				if(fabs(diff) > 6.79655641141821477118) diff = 6.79655641141821477118 * sign;
+				if(fabs(diff) > dist_ratSlew) diff = dist_ratSlew * sign;
 				dist->slewState[1] += diff;
 
 				//we hard clip here to the opamp rails, even if soft clipping would be more appropriate
@@ -562,19 +590,19 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 
 				signal1 += dist->lastOut[0] * dist->p1 * 0.125;
 
-				dist->hp1_state[0] += 0.64116641920131193922 * (signal1 - dist->hp1_state[0]);
+				dist->hp1_state[0] += dist_ratHp1 * (signal1 - dist->hp1_state[0]);	//LV2: rate
 				signal1 = signal1 - dist->hp1_state[0];
 
 				//LP/HP around opAmp
 				//1 pole LP   1/(2*pi*R_dist*0.0000001)  min = 16kHz = 0.1025353241628911807
-				dist->lp1_state[0] += (1. - 0.1025353241628911807) * (signal1 - dist->lp1_state[0]);
+				dist->lp1_state[0] += dist_ratLp1 * (signal1 - dist->lp1_state[0]);
 				signal1 = dist->lp1_state[0];
 
 				// 1 HP poles 60Hz -> 0.99149556438154282898
-				dist->hp3_state[0] += (1. - 0.99149556438154282898) * (signal1 - dist->hp3_state[0]);
+				dist->hp3_state[0] += dist_ratHp3 * (signal1 - dist->hp3_state[0]);
 				signal1 = signal1 - dist->hp3_state[0];
 
-				dist->lp2_state[0] += (1. - 0.93130041642945205043) * (signal1 - dist->lp2_state[0]);
+				dist->lp2_state[0] += dist_ratLp2 * (signal1 - dist->lp2_state[0]);
 				signal1 = dist->lp2_state[0];
 
 				//voltage gain [1:2305]
@@ -585,7 +613,7 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 				// slew limit = 22.655*0.3V = 6.79655641141821477118 V/sample
 				double diff = signal1 - dist->slewState[0];
 				double sign = diff > 0 ? 1. : -1.;
-				if(fabs(diff) > 6.79655641141821477118) diff = 6.79655641141821477118 * sign;
+				if(fabs(diff) > dist_ratSlew) diff = dist_ratSlew * sign;
 				dist->slewState[0] += diff;
 
 				//we hard clip here to the opamp rails, even if soft clipping would be more appropriate

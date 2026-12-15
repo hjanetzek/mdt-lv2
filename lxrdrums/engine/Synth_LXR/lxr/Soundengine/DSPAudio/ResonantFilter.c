@@ -79,9 +79,18 @@ IN_ITCM_RAM float fastTan(float x)
 #endif
 }
 //------------------------------------------------------------------------------------
+//LV2: filter->f is the cutoff as a fraction of 44.1 kHz (up to 0.405): the
+//coefficient is computed for the engine's rate (LXR_RATE_SCALE, 1 at
+//44.1 kHz), below the Nyquist frequency at lower rates
+IN_ITCM_RAM static float SVF_rateFreq(float f)
+{
+	f *= LXR_RATE_SCALE;
+	return (LXR_RATE_SCALE == 1.f || f < 0.49f) ? f : 0.49f;
+}
+//------------------------------------------------------------------------------------
 IN_ITCM_RAM void SVF_recalcFreq(ResonantFilter* filter)
 {
-	filter->g  = fastTan(M_PI * filter->f );
+	filter->g  = fastTan(M_PI * SVF_rateFreq(filter->f) );	//LV2: rate
 #if USE_SHAPER_NONLINEARITY
 	setDistortionShape(&filter->shaper, filter->drive);
 #endif
@@ -101,7 +110,7 @@ IN_ITCM_RAM void SVF_setDrive(ResonantFilter* filter,float drive)
 IN_ITCM_RAM void SVF_directSetFilterValue(ResonantFilter* filter, float val)
 {
 	filter->f = val*(0.5f*0.90f);
-	filter->g  = fastTan(M_PI * filter->f );
+	filter->g  = fastTan(M_PI * SVF_rateFreq(filter->f) );	//LV2: rate
 
 }
 //------------------------------------------------------------------------------------

@@ -58,7 +58,8 @@ void transient_trigger(TransientGenerator* transient)
 			uint32_t phase = transient->phase;
 			phase = phase >> 20;
 			buf[i] = transient->volume*(transientData[transient->waveform-2][phase]<<8) * (phase < TRANSIENT_SAMPLE_LENGTH);//* transientVolumeTable[phase>>5];
-			transient->phase +=  (transient->pitch*(1<<20)); //2311061504 => 2204<<20
+			//LV2: the samples are 44.1 kHz data: the step scaled to the rate
+			transient->phase +=  (transient->pitch*LXR_RATE_SCALE*(1<<20)); //2311061504 => 2204<<20
 		}
 		else
 		{
@@ -72,7 +73,7 @@ void transient_calc(TransientGenerator* transient)
 {
 	uint32_t phase = transient->phase;
 	//if phase is < than table size we increment it
-	phase += (phase<2311061504u) * (transient->pitch*(1<<20)); //2311061504 => 2204<<20
+	phase += (phase<2311061504u) * (transient->pitch*LXR_RATE_SCALE*(1<<20)); //2311061504 => 2204<<20 (LV2: rate)
 	transient->phase = phase;
 	phase = phase >> 20;
 	if(transient->waveform==0)

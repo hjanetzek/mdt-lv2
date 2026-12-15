@@ -24,10 +24,13 @@
  *   lxr_engine_midi_cc() (except the engine selection NRPN 98, dropped);
  *   off, they change nothing;
  * - 48 kHz: no NaN, no clipping storm; the same signal for block sizes 1,
- *   64, 480, 960, 4096 and odd ones; the bass drum's pitch within 1 % of
+ *   64, 480, 960, 4096 and odd ones; the bass drum's pitch within 0.1 % of
  *   the 44.1 kHz render, its level within 0.5 dB;
- * - other rates (22.05, 32, 88.2, 96, 192 kHz and 47999 Hz: interpolated
- *   phases): sane output;
+ * - 48, 88.2, 96 kHz (the engine at the host's rate): the plugin is the
+ *   engine run at that rate (bit exact); the kit scenario's 10 ms levels
+ *   within 1.5 dB of 44.1 kHz's;
+ * - other rates (22.05, 32, 88.2, 96, 192 kHz and 47999 Hz): sane output,
+ *   the bass drum's pitch (0.1 % at the engine's own rates, 1 % resampled);
  * - a second instance in the same process is refused.
  * It also prints the CPU time per output sample (this machine, this build).
  *
@@ -327,9 +330,16 @@ static int gmTrack (uint8_t note)
 }
 
 // the plugin starts a trigger at the next engine block: the block
-// ceil (frame / 64); control changes apply before the block at their frame
-static void renderEngine (const Scenario *sc, Output *out)
+// ceil (frame / 64); control changes apply before the block at their frame.
+// At rate (the engine's run-time rate, as the plugin runs it from 44.1 to
+// 96 kHz) with the scenario's frames scaled
+static void renderEngine (const Scenario *sc, double rate, Output *out)
 {
+	if (!lxr_engine_set_rate ((float) rate))
+	{
+		fprintf (stderr, "the engine does not run at %.0f Hz\n", rate);
+		exit (2);
+	}
 	lxr_engine_init ();
 	lxr_engine_set_split (LXR_SPLIT_KIT, 0);
 	float controls[EDS_NUM_CONTROLS];
@@ -348,7 +358,7 @@ static void renderEngine (const Scenario *sc, Output *out)
 		int changed = 0;
 		for (int i = 0; i < sc->numChanges; i++)
 		{
-			if (sc->changes[i].frame44 == b * LXR_ENGINE_BLOCK)
+			if (scaledFrame (sc->changes[i].frame44, rate) == b * LXR_ENGINE_BLOCK)
 			{
 				controls[controlIndex (sc->changes[i].control.symbol)] = sc->changes[i].control.value;
 				changed = 1;
@@ -366,7 +376,7 @@ static void renderEngine (const Scenario *sc, Output *out)
 		static uint16_t nrpn;
 		for (int i = 0; i < numCcMsgs && lxrCc; i++)
 		{
-			const int f = ccMsgs[i].frame44;
+			const int f = scaledFrame (ccMsgs[i].frame44, rate);
 			const uint8_t *m = ccMsgs[i].msg;
 			if (f <= b * LXR_ENGINE_BLOCK && f > (b - 1) * LXR_ENGINE_BLOCK && (m[0] & 0xF0) == 0xB0)
 			{
@@ -382,7 +392,7 @@ static void renderEngine (const Scenario *sc, Output *out)
 		for (int i = 0; i < sc->numNotes; i++)
 		{
 			const Note *nt = &sc->notes[i];
-			const int f = nt->frame44;
+			const int f = scaledFrame (nt->frame44, rate);
 			if (f <= b * LXR_ENGINE_BLOCK && f > (b - 1) * LXR_ENGINE_BLOCK)
 			{
 				int track = gmTrack (nt->note);
@@ -423,7 +433,7 @@ static void renderJob (void *arg, th_output *out)
 	if (job->block)
 		renderPlugin (job->sc, job->rate, job->block, out);
 	else
-		renderEngine (job->sc, out);
+		renderEngine (job->sc, job->rate, out);
 }
 
 static Output *render (const Scenario *sc, double rate, int block)
@@ -1172,6 +1182,46 @@ static void checkRates (void)
 		       th_first_difference (o, ref48));
 		release (o);
 	}
+	// from 44.1 to 96 kHz the engine runs at the host's rate: the plugin is
+	// the engine run at that rate (bit exact), and its hits are the 44.1 kHz
+	// ones (the level of every 10 ms of the kit scenario above -40 dBFS without
+	// a hit's start within 1.5 dB: the noise voices differ in their noise, the
+	// cymbal's high oscillators alias less)
+	const double native[] = { 48000, 88200, 96000 };
+	for (unsigned i = 0; i < sizeof native / sizeof native[0]; i++)
+	{
+		const double rate = native[i];
+		Output *e = render (&kit, rate, 0);
+		const int blocks[] = { 960, 333 };
+		for (unsigned k = 0; k < sizeof blocks / sizeof blocks[0]; k++)
+		{
+			Output *o = render (&kit, rate, blocks[k]);
+			char what[64];
+			snprintf (what, sizeof what, "%.0f Hz, block %d", rate, blocks[k]);
+			sanity (o, what);
+			CHECK (th_identical (o, e), "%s: not the engine at %.0f Hz (first difference at frame %d)", what, rate,
+			       th_first_difference (o, e));
+			release (o);
+		}
+		double worst = 0;
+		for (double t = 0; t + 0.01 < kit.seconds; t += 0.01)
+		{
+			// not the windows with a hit (it lands on the rate's block grid)
+			int hit = 0;
+			for (int n = 0; n < kit.numNotes; n++)
+				hit |= fabs (kit.notes[n].frame44 / 44100.0 - t - 0.005) < 0.0075;
+			if (hit)
+				continue;
+			const double a = rms (ref, (int) (t * 44100), (int) ((t + 0.01) * 44100));
+			const double b = rms (e, (int) (t * rate), (int) ((t + 0.01) * rate));
+			if (a > 0.01 || b > 0.01)	// above -40 dBFS
+				worst = fmax (worst, fabs (20 * log10 ((b + 1e-9) / (a + 1e-9))));
+		}
+		printf ("kit at %.0f Hz (engine at the host's rate): every 10 ms within %.2f dB of 44.1 kHz\n", rate, worst);
+		CHECK (worst < 1.5, "%.0f Hz: the kit's 10 ms levels differ from 44.1 kHz by up to %.2f dB", rate, worst);
+		release (e);
+	}
+
 	// the level of the kit as at 44.1 kHz
 	const double l44 = rms (ref, 0, ref->frames), l48 = rms (ref48, 0, ref48->frames);
 	printf ("kit level: 44.1 kHz %.2f dBFS, 48 kHz %.2f dBFS\n", 20 * log10 (l44), 20 * log10 (l48));
@@ -1184,7 +1234,7 @@ static void checkRates (void)
 	Output *bd48 = render (&bd, 48000, 512);
 	const double f44 = th_frequency (bd44, 44100, 0.05, 0.6), f48 = th_frequency (bd48, 48000, 0.05, 0.6);
 	printf ("bass drum: %.2f Hz at 44.1 kHz, %.2f Hz at 48 kHz\n", f44, f48);
-	CHECK (f44 > 20 && fabs (f48 / f44 - 1) < 0.01, "bass drum pitch at 48 kHz: %.2f Hz, at 44.1 kHz %.2f Hz", f48, f44);
+	CHECK (f44 > 20 && fabs (f48 / f44 - 1) < 0.001, "bass drum pitch at 48 kHz: %.2f Hz, at 44.1 kHz %.2f Hz", f48, f44);
 	const double r44 = rms (bd44, 0, (int) (0.5 * 44100)), r48 = rms (bd48, 0, (int) (0.5 * 48000));
 	CHECK (fabs (20 * log10 (r48 / r44)) < 0.5, "bass drum level at 48 kHz: %.2f dB", 20 * log10 (r48 / r44));
 
@@ -1199,7 +1249,9 @@ static void checkRates (void)
 		const double f = th_frequency (o, rates[i], 0.05, 0.6);
 		const double r = rms (o, 0, (int) (0.5 * rates[i]));
 		printf ("bass drum at %.0f Hz: %.2f Hz, level %+.2f dB\n", rates[i], f, 20 * log10 (r / r44));
-		CHECK (fabs (f / f44 - 1) < 0.01, "%s: pitch %.2f Hz", what, f);
+		// the engine at the rate (44.1..96 kHz): its pitch; resampled: within 1 %
+		const int nativeRate = rates[i] >= 44100 && rates[i] <= 96000;
+		CHECK (fabs (f / f44 - 1) < (nativeRate ? 0.001 : 0.01), "%s: pitch %.2f Hz", what, f);
 		CHECK (fabs (20 * log10 (r / r44)) < 0.5, "%s: level %.2f dB", what, 20 * log10 (r / r44));
 		release (o);
 	}

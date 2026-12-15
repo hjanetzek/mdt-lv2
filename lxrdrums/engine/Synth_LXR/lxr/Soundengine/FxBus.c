@@ -22,7 +22,7 @@ INDTCMZ FxBus fxBus;
 LXR_FX_FLASH void FxBus_init()
 {
 	//MDT: the FX buffer is not cleared at startup on the Teensy (LXR_FX_RAM)
-	memset(FX_BUFFER, 0, sizeof(FX_BUFFER));
+	memset(FX_BUFFER, 0, (FX_BUFFER_SIZE+1)*sizeof(FX_BUFFER[0]));	//LV2: the part used
 	fxBus.dryWet = 0;
 	fxBus.audioRouting = 0;
 	fxBus.fxType = FX_OFF;

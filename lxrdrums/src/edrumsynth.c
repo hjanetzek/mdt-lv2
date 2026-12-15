@@ -25,8 +25,10 @@
  *   like the LXR's front panel and show its state.
  * - State: the sequencer's project (patterns, kits, songs) as one chunk;
  *   restore prepares a copy, run() swaps it in at a block boundary.
- * - Audio: the engine renders 64-frame blocks at 44.1 kHz, rendered when the
- *   output needs them; at other host rates through the resampler.
+ * - Audio: the engine renders 64-frame blocks, rendered when the output
+ *   needs them, at the host's rate from 44.1 to 96 kHz (the engine's rate is
+ *   a run-time value: it sounds the same at each); at other host rates at
+ *   44.1 kHz through the resampler.
  * - Events take effect at the next engine block: the 64-frame grid of the
  *   LXR (1.45 ms), the same for any host block size; the sequencer's steps
  *   play at the first engine block at or after their time, measured where
@@ -57,7 +59,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+// the engine at the host's rate from ENGINE_RATE to ENGINE_RATE_MAX; other
+// rates: the engine at ENGINE_RATE and the resampler
 #define ENGINE_RATE	44100.0
+#define ENGINE_RATE_MAX	96000.0
 #define PROJECT_URI	EDS_URI "#project"
 #define FLASH_SECONDS	0.08	// a trigger's flash on seq_out_flash
 #define RETIRED		4	// projects replaced, waiting to be freed outside run()
@@ -123,7 +128,7 @@ typedef struct
 	LV2_Log_Logger logger;
 
 	double rate;
-	int resample;		// host rate != 44.1 kHz
+	int resample;		// the host's rate is not the engine's
 	eds_rs rs;
 	float block[2][LXR_ENGINE_BLOCK];	// the engine block being played (no resampling)
 	int blockPos;
@@ -943,8 +948,11 @@ static LV2_Handle instantiate (const LV2_Descriptor *descriptor, double rate, co
 	s->uris.project = map->map (map->handle, PROJECT_URI);
 
 	s->rate = rate;
-	s->resample = rate != ENGINE_RATE;
-	if (s->resample && eds_rs_init (&s->rs, ENGINE_RATE, rate, LXR_ENGINE_BLOCK))
+	const double engineRate = rate >= ENGINE_RATE && rate <= ENGINE_RATE_MAX && (double) (float) rate == rate ? rate
+															 : ENGINE_RATE;
+	s->resample = rate != engineRate;
+	if (!lxr_engine_set_rate ((float) engineRate)
+	    || (s->resample && eds_rs_init (&s->rs, engineRate, rate, LXR_ENGINE_BLOCK)))
 	{
 		lv2_log_error (&logger, "eDrumSynth: no resampler for %.0f Hz\n", rate);
 		free (s);

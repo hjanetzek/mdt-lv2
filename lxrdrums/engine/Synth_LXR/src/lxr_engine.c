@@ -19,6 +19,11 @@
 
 // needs -I ../lxr -I ../lxr/shim (library.json, the port's build files)
 #include "lxr_engine.h"		// first: LXR_SAMPLE_RATE (the voices' REAL_FS)
+
+// LV2: the engine's rate (Soundengine/config.h: REAL_FS, LXR_RATE_SCALE),
+// set by lxr_engine_set_rate()
+float lxr_realFs = (float) LXR_SAMPLE_RATE;
+float lxr_rateScale = 44100.f / (float) LXR_SAMPLE_RATE;
 #include "Soundengine/DSPAudio/1PoleLp.c"
 #include "Soundengine/DSPAudio/BufferTools.c"
 #include "Soundengine/DSPAudio/CymbalVoice.c"
@@ -145,6 +150,27 @@ void frontPanel_sendData (uint8_t status, uint8_t data1, uint8_t data2)
 
 static void initParamNames (void);
 static void setGlobal (uint16_t param, uint8_t value);
+
+// LV2: the rate is a run-time value: set before lxr_engine_init(), which
+// computes the voices' coefficients for it
+int lxr_engine_set_rate (float rate)
+{
+	if (!(rate >= LXR_ENGINE_RATE_MIN && rate <= LXR_ENGINE_RATE_MAX))
+		return 0;
+	lxr_realFs = rate;
+	lxr_rateScale = 44100.f / rate;
+	// the FX buffer: the LXR's 0x7FFF samples (0.74 s at 44.1 kHz) as time
+	uint32_t mask = 0x7FFF;
+	while (mask < FX_BUFFER_MAX && (float) mask < (float) 0x7FFF / lxr_rateScale)
+		mask = mask << 1 | 1;
+	fx_bufferMask = mask;
+	return 1;
+}
+
+float lxr_engine_get_rate (void)
+{
+	return lxr_realFs;
+}
 
 void lxr_engine_init (void)
 {

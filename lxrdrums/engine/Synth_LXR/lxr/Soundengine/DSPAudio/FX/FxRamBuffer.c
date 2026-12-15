@@ -15,5 +15,6 @@
 
 #include "Soundengine/DSPAudio/FX/FxRamBuffer.h"
 
-LXR_FX_RAM __fp16 FX_BUFFER[FX_BUFFER_SIZE+1];	// MDT: LXR_FX_RAM (was INDTCMZ)
+LXR_FX_RAM __fp16 FX_BUFFER[FX_BUFFER_MAX+1];	// MDT: LXR_FX_RAM (was INDTCMZ) (LV2: FX_BUFFER_MAX)
+uint32_t fx_bufferMask = 0x7FFF;	// LV2: FX_BUFFER_SIZE (lxr_engine_set_rate())
 

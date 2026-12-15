@@ -30,6 +30,18 @@ extern "C" {
 #endif
 #endif
 
+// LV2: the rate is a run-time value (lxr_engine_set_rate(), before
+// lxr_engine_init(); default LXR_SAMPLE_RATE). The voices sound the same at
+// every rate: the steps the LXR tuned for 44.1 kHz (EGs, transient samples,
+// decimation, filters, the FX bus' fixed coefficients, the delay's longest
+// time, the limiter) are scaled; 44100 is the LXR's sound bit for bit.
+// Rates the engine runs at: LXR_ENGINE_RATE_MIN..MAX (the FX buffer)
+#define LXR_ENGINE_RUNTIME_RATE	1
+#define LXR_ENGINE_RATE_MIN	8000.f
+#define LXR_ENGINE_RATE_MAX	96000.f
+int lxr_engine_set_rate (float rate);		// 0: out of range (unchanged)
+float lxr_engine_get_rate (void);
+
 #define LXR_ENGINE_BLOCK	64	// frames per lxr_engine_render() (the LXR's OUTPUT_DMA_SIZE)
 #define LXR_ENGINE_TRACKS	7
 #define LXR_ENGINE_NOTE		60	// the note that plays a voice at its tuned pitch

@@ -112,3 +112,54 @@ they can be carried back to MicroDexed-touch by hand.
   `sequencer.c` with `GetRngValue` defined as its own seeded xorshift32 (a
   macro around the `#include`, the source unchanged), so the noise
   oscillators keep theirs and a render repeats.
+
+### The sample rate as a run-time value (0.4.0)
+
+`REAL_FS` is a variable: `lxr_engine_set_rate()` (before
+`lxr_engine_init()`, which computes the rate's coefficients; 8..96 kHz;
+`lxr_engine_get_rate()`), default `LXR_SAMPLE_RATE` (44100). Where the
+LXR counts samples or engine blocks with steps tuned for 44.1 kHz, the
+steps are scaled by `LXR_RATE_SCALE` (`config.h`: 44100 / rate, exactly 1
+at 44.1 kHz, where every change leaves the arithmetic as it was: the
+plugin at 44.1 kHz is bit exact with the engine before them). The
+measurements per voice and feature: `lxrdrums/PLAN.md` §17,
+`tests/rate_eval.c`.
+
+- `config.h`: `REAL_FS` = `lxr_realFs`, `LXR_RATE_SCALE` = `lxr_rateScale`
+  (defined in `src/lxr_engine.c`).
+- `SlopeEg2.c` (amp EG, the snare's / cymbal's repeat): the attack and
+  decay steps (per engine block) scaled; a step of 1 (instant) stays 1
+  (`slopeEg2_rateStep()`; also `slopeEg2_calcDecay()`, the hi-hat's two
+  decays).
+- `Decay.c` (the pitch / mod EG): the decay step scaled; at trigger the EG
+  starts the difference between half a 44.1 kHz block and half an engine
+  block ahead (each block uses the value at its end: the sweep keeps its
+  44.1 kHz timing).
+- `snapEg.c/.h` (transient 0, "snap"): at other rates each engine block
+  returns the 44.1 kHz steps averaged over its duration (new field `frac`):
+  the same pitch integral (it lasts 2-10 blocks).
+- `transientGenerator.c`: the playback step of the transient samples (44.1
+  kHz data) scaled.
+- `ResonantFilter.c`: the coefficient from the cutoff scaled to the rate
+  (`SVF_rateFreq()`, limited to 0.49 of the rate below 44.1 kHz).
+- `mixer.c`: the decimation's rate (below full rate) and the limiter's
+  release per sample scaled.
+- `FX/FxRamBuffer.c/.h`, `FxBus.c`: `FX_BUFFER_SIZE` (the delay line's
+  mask) is `fx_bufferMask`, the power of two minus one that holds 0x7FFF
+  samples of 44.1 kHz (0x7FFF at 44.1 kHz, 0xFFFF at 48 kHz, 0x1FFFF at 88.2
+  / 96 kHz; the buffer has `FX_BUFFER_MAX` + 1 = 128 K entries (256 KB), cleared up
+  to the mask); `Delay.h` `HI_MAX` (the longest delay) the LXR's 0x7FFF
+  samples as time.
+- `FX/Delay.c`: the tone filter's coefficient for the rate
+  (`1 - (1 - a)^scale`).
+- `FX/Distortion.c`: the tone control and the RAT's fixed one pole filters
+  and slew limit for the rate (`dist_rateCoff()`, `dist_rateInit()`;
+  unchanged at 44.1 kHz).
+- `src/lxr_sequencer.c`: the clock's ticks per engine block from the rate.
+
+Not scaled (inaudible or not rate dependent in effect): the parameter
+smoothers' per-sample coefficients (fader, mixer page, drive: a few ms),
+the dither's noise shaping, the oscillators' band-limited table choice
+(more headroom above 44.1 kHz). Rate-dependent by nature: aliasing (the
+noise oscillators' sample-and-hold and high oscillators alias less above
+44.1 kHz).

@@ -30,6 +30,11 @@ Status (2026-11-28):
   for a widget, `tools/lxr2preset.py` (LXR projects as presets the plugin
   plays). Plan and notes: `lxrdrums/SEQUENCER_PLAN.md`. Next: armv7
   package, phone, the plugin-widgets widget.
+  0.4.0 (desktop-tested 2026-12-15): the engine synced with MDT (silent
+  voices and blocks skipped: idle about 5 % of playing) and run at the
+  host's rate from 44.1 to 96 kHz with the 44.1 kHz sound (measured per
+  voice and feature, `lxrdrums/PLAN.md` §17; the resampler only for other
+  rates).
 - `va/`: **mTrio** and **mAnalog** (MDT's Trio and Analog synths, §4.1).
   Done: desktop build and tests (bit exact against MDT at 44.1 kHz, engine
   at the host rate, no resampler), presets, draft APKBUILD (`mdt-va-lv2`).
@@ -94,7 +99,10 @@ Common facts:
   (48 kHz, 960 frames on the phone).
 - **Sample rate**: run the engine at the host rate when its rate only enters
   computed tables and coefficients (Trio, Analog, Ambient Garden look like
-  this); otherwise keep 44.1 kHz and resample (eDrumSynth's resampler).
+  this), or when the per-sample / per-block steps tuned for 44.1 kHz can be
+  scaled with the rate and measured to sound the same (eDrumSynth 0.4.0,
+  `lxrdrums/PLAN.md` §17); otherwise keep 44.1 kHz and resample
+  (eDrumSynth's resampler, still used outside 44.1-96 kHz).
 - **One engine per process** is acceptable (Zynthian runs one jalv per
   instance); plugins refuse a second instance when the engine has global
   state, and say so.

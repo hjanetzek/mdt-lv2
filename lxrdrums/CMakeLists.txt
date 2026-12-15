@@ -10,7 +10,7 @@
 # No architecture specific flags here: they come from the build (CFLAGS).
 
 cmake_minimum_required (VERSION 3.16)
-project (edrumsynth VERSION 0.3.2 LANGUAGES C)
+project (edrumsynth VERSION 0.4.0 LANGUAGES C)
 
 option (EDS_TESTS "build the tests (ctest)" ON)
 
@@ -240,6 +240,18 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	add_test (NAME silence_skip COMMAND ${CMAKE_COMMAND}
 		-DSKIP=$<TARGET_FILE:silence_test_1> -DNOSKIP=$<TARGET_FILE:silence_test_0>
 		-DOUT=${CMAKE_CURRENT_BINARY_DIR}/silence_test -P ${TESTS}/check_silence.cmake)
+
+	# the engine at other rates (its run-time rate): pitch, EGs, transients,
+	# LFOs, filters, decimation, the FX bus, the limiter as at 44.1 kHz
+	add_executable (rate_eval tests/rate_eval.c ${ENGINE_SRC})
+	target_include_directories (rate_eval PRIVATE ${ENGINE}/src ${ENGINE}/lxr ${ENGINE}/lxr/shim)
+	set_source_files_properties (tests/rate_eval.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+	if (MATH_LIBRARY)
+		target_link_libraries (rate_eval PRIVATE ${MATH_LIBRARY})
+	endif ()
+	if (Python3_Interpreter_FOUND)
+		add_test (NAME rates COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/check_rates.py $<TARGET_FILE:rate_eval>)
+	endif ()
 
 	add_executable (resampler_test tests/resampler_test.c src/resampler.c)
 	target_include_directories (resampler_test PRIVATE src)
