@@ -2414,7 +2414,7 @@
 		pset:value 0.0
 	] , [
 		lv2:symbol "cy_mix_volume" ;
-		pset:value 100.0
+		pset:value 70.0
 	] , [
 		lv2:symbol "cy_mix_pan" ;
 		pset:value 25.0
@@ -2444,13 +2444,13 @@
 		pset:value 0.0
 	] , [
 		lv2:symbol "cy_ampeg_decay" ;
-		pset:value 70.0
+		pset:value 35.0
 	] , [
 		lv2:symbol "cy_ampeg_slope" ;
 		pset:value 46.0
 	] , [
 		lv2:symbol "cy_filter_cutoff" ;
-		pset:value 127.0
+		pset:value 90.0
 	] , [
 		lv2:symbol "cy_filter_resonance" ;
 		pset:value 0.0
@@ -2480,7 +2480,7 @@
 		pset:value 0.0
 	] , [
 		lv2:symbol "cy_fm_amount" ;
-		pset:value 70.0
+		pset:value 45.0
 	] , [
 		lv2:symbol "cy_fm_freq" ;
 		pset:value 7.0

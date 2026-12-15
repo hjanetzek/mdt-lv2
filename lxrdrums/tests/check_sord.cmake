@@ -6,7 +6,7 @@ foreach (spec core atom midi urid time parameters port-groups port-props units l
 	file (GLOB ttl ${SPECS}/${spec}.lv2/*.ttl)
 	list (APPEND files ${ttl})
 endforeach ()
-set (FILES ${BUNDLE}/manifest.ttl ${BUNDLE}/edrumsynth.ttl ${BUNDLE}/presets.ttl)
+set (FILES ${BUNDLE}/manifest.ttl ${BUNDLE}/edrumsynth.ttl ${BUNDLE}/presets.ttl ${BUNDLE}/patterns.ttl)
 if (DIR)
 	file (GLOB extra ${DIR}/*.ttl)
 	if (NOT extra)

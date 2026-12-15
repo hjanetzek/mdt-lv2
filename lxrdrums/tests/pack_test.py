@@ -45,6 +45,7 @@ import converter_test as ct  # noqa: E402  (its synthetic projects)
 import edsbundle  # noqa: E402
 import lxrformat as lxr  # noqa: E402
 import lxrpack2lv2  # noqa: E402
+import make_factory  # noqa: E402
 import snd2lv2  # noqa: E402
 
 PORTS = ct.PORTS
@@ -312,6 +313,47 @@ class PackTest(unittest.TestCase):
         self.assertEqual(r, [])
         self.assertIn("no LXR projects", err)
         self.assertEqual(os.listdir(self.out), [])
+
+
+class FactoryTest(unittest.TestCase):
+    """tools/make_factory.py's styles: kits that map back to their port
+    values, the sequencer's features used (the rendering: factory_test.c)"""
+
+    def test_kits_round_trip(self):
+        kits = make_factory.factory_kits(os.path.join(os.path.dirname(HERE), "edrumsynth.lv2", "presets.ttl"))
+        names = PORTS["engines"]
+        for style in make_factory.styles(PORTS):
+            for kit in style.kits:
+                values = dict(kits[kit.base])
+                values.update(kit.settings)
+                params, engines = make_factory.kit_from_values(PORTS, values)
+                back = snd2lv2.kit_values(PORTS, params, engines, self.fail)
+                for p in PORTS["ports"]:
+                    if p["kit"] and (p["slot"] is None or names[engines[p["slot"]]] in p["engines"]):
+                        self.assertEqual(back[p["symbol"]], values[p["symbol"]], (style.slug, p["symbol"]))
+
+    def test_features(self):
+        used = set()
+        for style in make_factory.styles(PORTS):
+            self.assertGreaterEqual(len(style.patterns), 2, style.slug)
+            for pat in style.patterns:
+                pattern = lxr.parse_pattern(pat.data())
+                for t, track in enumerate(pattern.tracks):
+                    for step in track:
+                        if not step.active:
+                            continue
+                        used |= {"lock"} if any(step.locks) else set()
+                        used |= {"flam"} if step.flam > 1 else set()
+                        used |= {"shift"} if step.shift else set()
+                        used |= {"probability"} if step.probability < 100 else set()
+                        used |= {"note"} if step.note != lxr.DEFAULT_NOTE else set()
+                used |= {"shuffle"} if pattern.shuffle else set()
+                used |= {"lengths"} if len(set(pattern.lengths)) > 1 else set()
+                used |= {"kit per pattern"} if pat.kit else set()
+            used |= {"song"} if style.song else set()
+        # (no flams: they didn't fit any style; the sequencer's tests cover them)
+        self.assertEqual(used, {"lock", "shift", "probability", "note", "shuffle", "lengths",
+                                "kit per pattern", "song"})
 
 
 if __name__ == "__main__":

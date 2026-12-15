@@ -204,6 +204,39 @@ all voice controls (the inactive engine groups' at their defaults), the FX
 bus and the overall sample rate; not the DJ filter, the limiter or the MIDI
 mode.
 
+### Factory pattern presets
+
+Bank "Factory Patterns" (`edrumsynth.lv2/patterns.ttl`, made here by
+`tools/make_factory.py`, GPL-3.0-only as the plugin): a preset per style,
+whose state is a small LXR project (its patterns, its kits, a song) that
+the plugin's sequencer plays, starting on the style's first pattern; its
+controls are that pattern's kit and the sequencer's settings (Host mode:
+the host's transport plays it; the style's tempo for the Internal mode).
+Every style has a second pattern (B: a fill or variation; switch with
+`seq_pattern` 1, or song mode: song 0 plays A A A B or A A B B, looped).
+
+| Style | Tempo | What it shows |
+|---|---|---|
+| House | 124 | four on the floor, off-beat open hi-hat, a 909-like clap (tom 2 as the snare engine: pure noise, three EG repeats, a short tail) on 2 and 4; B: tom fill (step notes), crash |
+| Techno | 132 | "untz": a dry, punchy four-on-the-floor kick, the open hi-hat on every off-beat, quiet 16th ghost hats with probabilities, a light clap, tom accents with parameter locks (tom pitch); no cymbal; B: the open hats' filter opened step by step by locks |
+| Breakbeat | 172 | two bars of syncopated kick and snare, ghost notes by velocity (velocity to volume); B: tom fill |
+| Electro | 128 | an 808-like kick, FM toms played by step notes, a clap, the cymbal slot as an FM bell; B: its own kit (a kit per pattern) |
+| Hip-Hop | 90 | boom bap with swing (the pattern's shuffle) and a laid-back snare (shift +2/8 step), a slightly decimated kit |
+| Dub One Drop | 75 | kick and rim on 3 only, off-beat hats, a shaker; the rim and a tom into a dotted eighth delay with feedback |
+| Polyrhythm | 120 | track lengths 16 / 5 / 7 / 12 / 9 / 3 against each other; B: 6 / 10 / 15 / 7 / 5 |
+| Euclid | 110 | every track an Euclidean rhythm of its own length; B: other spreads |
+
+Loading one replaces the plugin's project (as any project preset; edits
+on the panel are kept only by saving a preset). Levels are evened out
+(peaks -1 to -5 dBFS, RMS -16 to -19 dBFS at the styles' tempos).
+`tools/make_factory.py --project-dir DIR` also writes the styles as LXR
+project folders (for the LXR or MDT), `--snapshot DIR [--prog NNN]` a
+Zynthian demo snapshot per style (one eDrumSynth chain on MIDI channel 10
+loading the style, its tempo). The presets are generated and committed
+(`cmake --build build --target regenerate` runs `make_factory.py` and
+`gen_ttl`, which adds their manifest entries,
+`tools/factory_patterns.manifest.ttl`); about 260 KB of TTL.
+
 ### Converting LXR / MDT kits
 
 `tools/snd2lv2.py` (Python 3, no dependencies) turns `.snd` kits into an
@@ -489,6 +522,9 @@ Tests (`ctest`; the validators are skipped when not installed):
   (linked with the engine) and committed, because cross builds can't run
   it; after a change to the generator or the engine's tables run
   `cmake --build build --target regenerate`.
+- `factory_regenerate` (with Python 3): `edrumsynth.lv2/patterns.ttl` and
+  `tools/factory_patterns.manifest.ttl` as committed equal
+  `tools/make_factory.py`'s output.
 - `symbols_frozen`: every symbol in `tests/symbols.txt` still exists.
 - `sord_validate`, `lv2_validate`: the bundle against the LV2 specs (with
   `../common/zynthian-schema.ttl`).
@@ -551,6 +587,14 @@ Tests (`ctest`; the validators are skipped when not installed):
   exact as the engine with the project read from the files;
   `sord_validate_project`; `lilv_preset` (with lilv): the preset restored
   through lilv as jalv does.
+- `factory_patterns` (with lilv; `tests/factory_test.c`): every preset of
+  the bank "Factory Patterns" loaded through lilv as jalv does and played
+  at 48 kHz from the host's transport at its tempo, each pattern in turn:
+  no NaN, peak above -20 dBFS and below full scale, every track triggers,
+  every pattern plays (`factory_test BUNDLE WAV_DIR` writes each as a
+  WAV). `pack_converter` also checks the styles' kits map back to their
+  controls and that they use locks, flams, shift, probability, step notes,
+  shuffle, track lengths, a kit per pattern and songs.
 - `rates` (with Python 3; `tests/rate_eval.c`, `tests/check_rates.py`):
   the engine at 48, 88.2 and 96 kHz against 44.1 kHz, per voice and
   feature: oscillator and FM pitch, amp EG attack and decay, the mod EG's
@@ -585,6 +629,10 @@ The tests don't run jalv or anything that creates a JACK client.
 
 ## Changes in 0.4.0
 
+- The All Drums kit's FM bell (the cymbal slot) is softer and shorter (FM
+  amount 45, decay 35, volume 70, low-pass 90), and so are the bells in the
+  Electro and Polyrhythm styles built on it (about 11 dB lower RMS: they
+  rang over the other voices).
 - The engine runs at the host's rate from 44.1 to 96 kHz, sounding as at
   44.1 kHz (its rate a run-time value: `engine/Synth_LXR/ORIGIN.md`,
   `PLAN.md` §17); the resampler only for other rates. At 48 kHz the output
@@ -596,6 +644,9 @@ The tests don't run jalv or anything that creates a JACK client.
   engines draws other random numbers than 0.3.2's (the same noise).
 - Desktop CPU (x86_64, ns per output sample, median of 5): 44.1 kHz idle
   182 -> 10, playing 186 -> 95; 48 kHz idle 195 -> 7, playing 196 -> 92.
+- Factory pattern presets (bank "Factory Patterns", 8 styles, each with a
+  variation: [Factory pattern presets](#factory-pattern-presets)),
+  generated by `tools/make_factory.py`; installed with the bundle.
 - `tools/lxrpack2lv2.py`: downloaded LXR packs (zip or folder) as preset
   bundles ([Converting downloaded LXR packs](#converting-downloaded-lxr-packs));
   the project and bundle code shared in `tools/edsbundle.py` (with
