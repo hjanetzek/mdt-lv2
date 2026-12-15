@@ -750,3 +750,25 @@ CPU) the engine runs at 44.1 kHz with the resampler as before.
   resampler (13 % of the time on the phone, §12) is gone. On the phone to
   be measured.
 
+### 17.4 Downloaded packs (`tools/lxrpack2lv2.py`)
+
+LXR packs as downloaded (zip or folder) to one presets bundle per pack, a
+bank per project (README "Converting downloaded LXR packs"). Notes:
+- The project and bundle code moved from `lxr2preset.py` into
+  `tools/edsbundle.py` (`ProjectChunk`, `port_values`, `Bundle`); the
+  output of `lxr2preset.py` is byte-identical (checked on the nine real
+  projects, with snapshots).
+- Zips are staged (only LXR-named regular files, size limits, unsafe
+  members skipped and reported), so the converters read plain folders.
+- A project "with patterns" is one with at least one step; the factory
+  image's PROJ00 ("HrtlKits") and the DLC kit project have none and become
+  kit presets. Pattern presets (`--per-pattern`) are port-only (no state):
+  they switch the pattern of the project loaded last; a pattern whose kit
+  isn't in the project sets only `seq_pattern`.
+- Real packs (read only, output in scratch): DLC 33 presets / 2 banks
+  (0.9 MB, zip = folder byte for byte), UNTZ 17 / 1 (0.6 MB), factory 113
+  / 6 (3.5 MB); 48 + 1 placeholder kits left out; kit values out of range
+  (a hi-hat transient wave of 24 in many factory kits, PROJ05's start kit:
+  waves 20 / 17 / 7, FX type 5) keep the init kit's; sord_validate passes,
+  lilv restores a factory project preset (236905 bytes of state).
+

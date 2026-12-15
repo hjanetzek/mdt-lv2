@@ -178,6 +178,21 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 		add_test (NAME converter COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/converter_test.py)
 	endif ()
 
+	# downloaded LXR packs (tools/lxrpack2lv2.py): synthetic packs (folders,
+	# zips, a malicious zip); the bundle validated, its project preset loaded
+	# with lilv (lilv_pack, below)
+	set (PACK_WORK ${CMAKE_CURRENT_BINARY_DIR}/pack_test)
+	if (Python3_Interpreter_FOUND)
+		add_test (NAME pack_converter COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/pack_test.py ${PACK_WORK})
+		set_tests_properties (pack_converter PROPERTIES FIXTURES_SETUP converted_pack)
+		if (SORD_VALIDATE AND EXISTS ${LV2_SPEC_DIR}/core.lv2)
+			add_test (NAME sord_validate_pack COMMAND ${CMAKE_COMMAND}
+				-DSORD=${SORD_VALIDATE} -DSPECS=${LV2_SPEC_DIR} -DSCHEMA=${COMMON}/zynthian-schema.ttl
+				-DBUNDLE=${BUNDLE_DIR} -DDIR=${PACK_WORK}/eDrumSynth-PackA.presets.lv2 -P ${TESTS}/check_sord.cmake)
+			set_tests_properties (sord_validate_pack PROPERTIES FIXTURES_REQUIRED converted_pack)
+		endif ()
+	endif ()
+
 	# the sequencer: the ported LXR sequencer on the engine (triggers,
 	# locks, kits, songs), the plugin's transport, panel and state against
 	# it; with Python the LXR project converter (tools/lxr2preset.py)
@@ -217,6 +232,10 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 			add_test (NAME lilv_preset COMMAND lilv_preset ${BUNDLE_DIR} ${PROJECT_WORK}/song.lv2/testprj.ttl
 				${PROJECT_WORK}/song.lv2.chunk)
 			set_tests_properties (lilv_preset PROPERTIES FIXTURES_REQUIRED converted_project)
+			# a converted pack's project preset (tests/pack_test.py)
+			add_test (NAME lilv_pack COMMAND lilv_preset ${BUNDLE_DIR} ${PACK_WORK}/eDrumSynth-PackA.presets.lv2/02_myproj.ttl
+				${PACK_WORK}/pack.chunk)
+			set_tests_properties (lilv_pack PROPERTIES FIXTURES_REQUIRED converted_pack)
 			# the converter test loads a snapshot's embedded state with it
 			if (TEST converter)
 				set_tests_properties (converter PROPERTIES ENVIRONMENT

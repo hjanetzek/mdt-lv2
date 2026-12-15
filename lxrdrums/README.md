@@ -392,6 +392,58 @@ itself as subject, and a `manifest.ttl`; zynthian-ui's
 plays without the bundle installed; older Zynthians use the preset
 reference. A real LXR project is about 240 KB of state.
 
+## Converting downloaded LXR packs
+
+`tools/lxrpack2lv2.py` (Python 3, no dependencies) turns LXR packs as they
+are downloaded (a vendor's kit pack, the factory SD card image: a `.zip`
+file or its unpacked folder) into one presets bundle per pack:
+
+```
+tools/lxrpack2lv2.py [--out DIR] [--name NAME] [--per-pattern] [--list] [-v]
+                     [--install HOST[:PATH] [--dry-run]] PACK...
+
+tools/lxrpack2lv2.py --list ~/Downloads/Hrtl_LXR-02_DLC.zip     # what's in it
+tools/lxrpack2lv2.py --out out --per-pattern ~/Downloads/*.zip ~/lxr/LXR_factory_SD_image_06.07
+tools/lxrpack2lv2.py --out out --install root@zynthian.local ~/Downloads/Hrtl_LXR-02_DLC.zip
+tools/lxrpack2lv2.py --out out --install nura:/home/jeff/.local/share/zynthian/my-data/presets/lv2 PACK
+```
+
+- It finds the project folders inside (folders holding `NN-*.PAT`,
+  `NN-*.SND` or `NN-*.SNG`, any case, at any depth) and ignores macOS's
+  copies (`__MACOSX`, `._*`), hidden files, the LXR's `TMP` folders and
+  everything else (pictures, `PROJ.IDX`, firmware images).
+- The bundle `DIR/eDrumSynth-<pack>.presets.lv2` (the pack's file or
+  folder name, or `--name`) has a bank per project, named after it
+  (`PRJ.NFO`, else the folder).
+- A project with patterns gives one preset that is the whole project as
+  state (as `lxr2preset.py`: the first pattern with steps starts, Host
+  mode, the project's tempo, the start kit). `--per-pattern` adds a
+  preset per pattern with steps holding only `seq_pattern` and, if the
+  project has it, the pattern's kit: **they act on the project loaded
+  last** (load the project preset first; then each switches the pattern,
+  at the end of the playing one).
+- A project without steps (a kit pack) gives a preset per kit (as
+  `snd2lv2.py`; placeholder kits left out).
+- Zips are read as untrusted: only regular files with LXR file names, at
+  most 64 KiB each (64 MiB, 20000 files per pack); members with absolute
+  paths, `..`, drive letters, symlinks or encryption are skipped and
+  reported; nothing is executed; the files are staged in a temporary
+  folder that is removed afterwards.
+- `--list` writes nothing; `-v` also lists what isn't converted (and kit
+  values out of range, which keep the init kit's, as the engine does).
+- `--install HOST[:PATH]` copies the bundles with rsync (else scp); PATH
+  defaults to `/zynthian/zynthian-my-data/presets/lv2` (upstream
+  Zynthian); nura's is `/home/jeff/.local/share/zynthian/my-data/presets/lv2`.
+  Then refresh the presets (webconf, or restart the UI). `--dry-run`
+  prints the commands.
+
+The real packs: the DLC pack (`Hrtl_LXR-02_DLC`: a project with 16 demo
+patterns and a kit project) gives 33 presets in 2 banks with
+`--per-pattern` (0.9 MB), the UNTZ kits pack 17 presets in 1 bank (0.6 MB),
+the factory SD card image 113 presets in 6 banks (3.5 MB: 62 kits and five
+projects with 4-16 patterns each). Pack bundles aren't shipped (third
+party content).
+
 ## Audio
 
 The engine renders 64-frame blocks of 16 bit stereo when the output needs
@@ -510,6 +562,15 @@ Tests (`ctest`; the validators are skipped when not installed):
 - `silence_skip`: the engine with and without MDT's silence skipping
   (`LXR_SKIP_SILENCE` 1 / 0; the drum engine on every slot, every FX type,
   the DJ filter, the decimation): the same output.
+- `pack_converter` (with Python 3; `tests/pack_test.py`): synthetic packs
+  (a folder and its zip with `__MACOSX`, `._` files, a TMP folder, nested
+  folders; a project with patterns, a kits-only one; a malicious zip with
+  `..`, absolute, drive-letter and symlink members, oversized ones):
+  `tools/lxrpack2lv2.py`'s bundles (the project preset's state and ports
+  as `lxr2preset.py`'s, the pattern presets, the kit presets as
+  `snd2lv2.py`'s; zip = folder; unsafe members skipped and reported,
+  nothing written outside the output); `sord_validate_pack`, `lilv_pack`
+  (the project preset restored through lilv).
 - `resampler`: sines through the resampler (44.1 -> 48, 47.999, 96, 32
   kHz): gain, phase, and the rest (aliasing, images, noise) below -80 dB.
 
@@ -535,6 +596,10 @@ The tests don't run jalv or anything that creates a JACK client.
   engines draws other random numbers than 0.3.2's (the same noise).
 - Desktop CPU (x86_64, ns per output sample, median of 5): 44.1 kHz idle
   182 -> 10, playing 186 -> 95; 48 kHz idle 195 -> 7, playing 196 -> 92.
+- `tools/lxrpack2lv2.py`: downloaded LXR packs (zip or folder) as preset
+  bundles ([Converting downloaded LXR packs](#converting-downloaded-lxr-packs));
+  the project and bundle code shared in `tools/edsbundle.py` (with
+  `lxr2preset.py`, whose output is unchanged).
 
 ## Changes in 0.3.2
 
