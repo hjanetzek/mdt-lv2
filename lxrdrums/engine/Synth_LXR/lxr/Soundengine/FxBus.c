@@ -129,6 +129,31 @@ IN_ITCM_RAM void FxBus_process(int16_t *fxBuffer, int32_t* outL,int32_t* outR,in
 
 }
 
+IN_ITCM_RAM uint8_t FxBus_isSilent(void)
+{
+	switch(fxBus.fxType)
+	{
+	case FX_OFF:
+	case FX_RING:			//silence times the carrier
+		return 1;
+	case FX_COMPRESSOR:		//the gain reduction has recovered (dB)
+		return fxBus.compressor.env < 1e-4;
+	case FX_DELAY:			//all of the delay line is zero
+		return fxBus.delay.silentWrites > FX_BUFFER_SIZE;
+	default:
+		return 0;
+	}
+}
+
+IN_ITCM_RAM void FxBus_processSilent(uint32_t size)
+{
+	if(fxBus.fxType == FX_RING)
+	{
+		int16_t buf[size];
+		calcNextOscSampleBlock(&fxBus.ringmod.osc, buf, size, 1.f, 0.3f);
+	}
+}
+
 LXR_FX_FLASH void FxBus_prepareFxChange()
 {
 	//memset(FX_BUFFER, 0, FX_BUFFER_SIZE*sizeof(__fp16) );

@@ -577,7 +577,91 @@ IN_ITCM_RAM static inline void mixer_calcVoiceSyncBlock(VoiceSlot* s, int16_t* b
 	}
 }
 //-----------------------------------------------------------------------
-IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
+//MDT: silent voices. A voice whose amp EG has ended (its last gain and the
+//current one are 0) renders exact zeros: its block is not calculated, only
+//the parameter smoothers of its sync block run on (they are per sample and
+//would otherwise lag behind a change made while the voice was silent). Its
+//oscillators, filter and transient generator stay where they were (the
+//voice is inaudible; a trigger starts the EG from 0 again).
+static inline uint8_t mixer_egDone(const SlopeEg2* eg)
+{
+	return eg->state == EG_STOPPED || (eg->state == EG_D && eg->value <= 0);
+}
+IN_ITCM_RAM static uint8_t mixer_voiceSilent(const VoiceSlot* s)
+{
+	switch(s->engine)
+	{
+	case ENGINE_SNARE:	return mixer_egDone(&s->u.snare.oscVolEg) && s->u.snare.egValueOscVol == 0.f;
+	case ENGINE_CYMBAL:	return mixer_egDone(&s->u.cymbal.oscVolEg) && s->u.cymbal.egValueOscVol == 0.f;
+	case ENGINE_HIHAT:	return mixer_egDone(&s->u.hat.oscVolEg) && s->u.hat.egValueOscVol == 0.f;
+	default:			return mixer_egDone(&s->u.drum.oscVolEg) && s->u.drum.lastGain == 0. && s->u.drum.ampFilterInput == 0.;
+	}
+}
+//1 if calcOnePole(f, input) would not change the filter any more (it has
+//settled at its input): then one call is as good as a block of them
+static inline uint8_t mixer_onePoleSettled(const OnePoleFilter* f, double input)
+{
+	return (double)fmaf(f->r, input - f->b, f->b) == f->b;
+}
+//the smoothers of a silent voice's block (as in *_calcSyncBlock()); buf: zeros
+IN_ITCM_RAM static void mixer_calcVoiceSilentBlock(VoiceSlot* s, int16_t* buf)
+{
+	VoiceCommon* const c = &s->u.c;
+	const float faderVolume = adc_getFaderVolume(c->slot);
+	int n = OUTPUT_DMA_SIZE;
+	switch(s->engine)
+	{
+	case ENGINE_SNARE:
+	case ENGINE_CYMBAL:
+	case ENGINE_HIHAT:
+		c->combinedVolume = c->volumeMod ? c->vol * c->velo * c->egValueOscVol : c->vol * c->egValueOscVol;
+		if(mixer_onePoleSettled(&c->FaderVolumeFilter, faderVolume))
+			n = 0;
+		for(int i=0; i<n; i++)
+		{
+			calcOnePole(&c->FaderVolumeFilter, faderVolume);
+		}
+		break;
+	default:
+	{
+		DrumVoice* const v = &s->u.drum;
+#if SMOOTH_MIXER_VOL_PAN_DRIVE
+		if(mixer_onePoleSettled(&v->distortion.DriveParamFilter, v->distortion.shape)
+		   && mixer_onePoleSettled(&v->MixerPageFilter[0], v->vol)
+		   && mixer_onePoleSettled(&v->FaderVolumeFilter, faderVolume))
+			n = 1;
+#else
+		if(mixer_onePoleSettled(&v->FaderVolumeFilter, faderVolume))
+			n = 1;
+#endif
+		for(int i=0; i<n; i++)
+		{
+#if SMOOTH_MIXER_VOL_PAN_DRIVE
+			calcOnePole(&v->distortion.DriveParamFilter, v->distortion.shape);
+			float mixVol 	= calcOnePole( &v->MixerPageFilter[0], v->vol);
+			v->combinedVolume = mixVol * calcOnePole( &v->FaderVolumeFilter, faderVolume);
+#else
+			v->combinedVolume = v->vol * calcOnePole( &v->FaderVolumeFilter, faderVolume);
+#endif
+		}
+		break;
+	}
+	}
+	memset(buf, 0, OUTPUT_DMA_SIZE * sizeof(int16_t));
+}
+//mixer_decimateBlock() on a silent voice's block (zeros): at full rate it
+//takes every sample, the counter stays at 0
+IN_ITCM_RAM static void mixer_decimateSilentBlock(const uint8_t voiceNr, int16_t* buffer)
+{
+	if(mixer_decimation_rate[voiceNr]*mixer_decimation_rate[6] == 1.f && mixer_decimation_cnt[voiceNr] == 0.f)
+		mixer_voice_samples[voiceNr] = 0;
+	else
+		mixer_decimateBlock(voiceNr, buffer);
+}
+//-----------------------------------------------------------------------
+//MDT: the control rate part of a block (inputs, LFOs, modulation, EGs);
+//mixer_calcAudioBlock() renders the block after it
+IN_ITCM_RAM void mixer_calcControlBlock(void)
 {
 
 	r2_Available = (switch_r2_GPIO_Port->IDR & switch_r2_Pin)>0;
@@ -610,6 +694,40 @@ IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
 
 	//calculate trigger io phase
 	//trigger_tickPhaseCounter();
+}
+
+//MDT: 1 if the next block (after mixer_calcControlBlock()) would only render
+//silence and changes no state that matters: all voices silent, nothing held
+//by the decimators, the FX bus without a tail, the limiter recovered and the
+//DJ filter off. Then mixer_calcSilentBlock() replaces mixer_calcAudioBlock().
+IN_ITCM_RAM uint8_t mixer_isSilent(void)
+{
+	for(uint8_t v=0;v<6;v++)
+	{
+		if(!mixer_voiceSilent(&voiceSlots[v]) || mixer_voice_samples[v] != 0)
+			return 0;
+	}
+	return FxBus_isSilent() && mixer_limiterGain[0] == 1.f && mixer_limiterGain[1] == 1.f && djFilter_isOff();
+}
+
+//MDT: a silent block (mixer_isSilent()): the voices' smoothers, the
+//decimators' counters and the FX bus' free running parts, as
+//mixer_calcAudioBlock() would run them
+IN_ITCM_RAM void mixer_calcSilentBlock(void)
+{
+	int16_t sampleData[OUTPUT_DMA_SIZE];
+	for(uint8_t v=0;v<6;v++)
+	{
+		mixer_calcVoiceSilentBlock(&voiceSlots[v], sampleData);
+		mixer_decimateSilentBlock(v,sampleData);
+	}
+	FxBus_processSilent(OUTPUT_DMA_SIZE);
+}
+
+//MDT: the audio of a block (after mixer_calcControlBlock())
+IN_ITCM_RAM void mixer_calcAudioBlock(int16_t* output,int16_t* output2)
+{
+	uint8_t v;
 
 	//an array to store intermediate voice samples
 	//befor output distribution
@@ -638,7 +756,10 @@ IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
 #if CPU_METER
 		meterStart = DWT->CYCCNT;
 #endif
-		mixer_calcVoiceSyncBlock(&voiceSlots[v], sampleData);
+		if(LXR_SKIP_SILENCE && mixer_voiceSilent(&voiceSlots[v]))
+			mixer_calcVoiceSilentBlock(&voiceSlots[v], sampleData);
+		else
+			mixer_calcVoiceSyncBlock(&voiceSlots[v], sampleData);
 #if CPU_METER
 		cpuMeter_section(CPU_SECTION_VOICE1+v, meterStart);
 #endif
@@ -705,4 +826,10 @@ IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
 	*/
 
 
+}
+
+IN_ITCM_RAM void mixer_calcNextSampleBlock(int16_t* output,int16_t* output2)
+{
+	mixer_calcControlBlock();
+	mixer_calcAudioBlock(output, output2);
 }

@@ -1,15 +1,57 @@
 # Origin of this copy
 
 `engine/Synth_LXR/` is a copy of MicroDexed-touch's `third-party/Synth_LXR`
-(src/, lxr/, LICENSE, NOTICE.md, README.md, library.json), taken unchanged
-from:
+(src/, lxr/, LICENSE, NOTICE.md, README.md, library.json), last synced
+(2026-12-15) with:
 
-- repository: MicroDexed-touch (https://codeberg.org/hjanetzek/MicroDexed-touch),
-  branch `useq` of the cynthian port (rebased onto upstream 2.0.13)
-- commit: `1ed8cce5` (2026-11-26)
-- last commits touching `third-party/Synth_LXR`: `f2a9085b` ("Synth_LXR: don't
-  send the MIDI state slots of the sound parameters"), `1ed8cce5` ("Synth_LXR:
-  reset blown up filter states by their exponent bits (OpenElixir-02 2ef496e)")
+- repository: the cynthian port (MicroDexed-touch as the directory
+  `MicroDexed-touch/` of the repository `cynthian`, branch `main`; its MDT
+  history before 2026-12 is MDT's `useq` branch, the old commit ids map
+  through the port's `port/MDT_COMMIT_MAP.txt`)
+- commit: `848ac000` (2026-12-12)
+- last commits touching `MicroDexed-touch/third-party/Synth_LXR`:
+  `36692d63` ("One compile-time sample rate", 2026-12-01), `20d4f7a9`
+  ("Synth_LXR: skip silent voices and silent blocks", 2026-11-26),
+  `de8f687c` ("reset blown up filter states by their exponent bits",
+  = `1ed8cce5` of the `useq` branch)
+
+The first copy (eDrumSynth 0.0.1 .. 0.3.2) was taken from MicroDexed-touch
+`useq` `1ed8cce5` (2026-11-26) = `de8f687c` in the cynthian repository.
+
+## The sync of 2026-12-15 (eDrumSynth 0.4.0)
+
+A three-way merge per file (`git merge-file`): base = `de8f687c`'s
+`Synth_LXR`, ours = this copy (its `LV2:` changes and the sequencer
+sources), theirs = `848ac000`'s. No conflicts. Taken:
+
+- `20d4f7a9` (skip silent voices and silent blocks; `LXR_SKIP_SILENCE`,
+  `config.h`, default 1): a voice whose amp EG has ended is not rendered
+  (only its parameter smoothers run, `mixer_calcVoiceSilentBlock()`), and
+  after a second of silent output, while every voice is silent, the
+  decimators hold nothing, the FX bus has no tail (`FxBus_isSilent()`,
+  `Delay.silentWrites`), the limiter has recovered and the DJ filter is
+  off (`djFilter_isOff()`), a block runs only its control part
+  (`mixer_calcControlBlock()`: EGs, LFOs, modulation, the ring modulator's
+  carrier) and `lxr_engine_render_split()` returns 0 (`lxr_engine_render()`
+  then adds nothing). Bit exact for the drum engine and every FX type
+  (the test `silence_skip`: the engine built with `LXR_SKIP_SILENCE` 1 and
+  0, the drum engine on all slots, every FX type, the DJ filter, the
+  decimation, a parameter changed while skipping). The snare, cymbal and
+  hi-hat engines' noise oscillators share one random generator, which a
+  silent voice no longer advances: their noise differs (the same noise,
+  other random numbers; the plugin's output with the noise voices then
+  differs from 0.3.2's from the first block, 50 ms levels within 0.55 dB).
+  The plugin's tests compare it with this engine, so they hold; built with
+  `-DLXR_SKIP_SILENCE=0` the plugin is 0.3.2's bit for bit at 44.1 and
+  48 kHz (checked: 16 renders, every FX type, both clocks).
+- `36692d63` (one compile-time sample rate): `LXR_SAMPLE_RATE`
+  (`lxr_engine.h`, `config.h`; `MDT_SAMPLE_RATE` sets it in MDT) for
+  `REAL_FS`; default 44100 (no change in sound).
+- `src/synth_lxr.cpp/.h` (the Teensy Audio object, not built here): taken as
+  MDT has them (it transmits nothing while the engine is silent).
+
+Left out: nothing of `Synth_LXR`; MDT's `sample_rate.h` is outside it (the
+engine's default is 44100 without it).
 
 The plugin builds only `src/lxr_engine.c` (with `-std=gnu17 -I lxr -I lxr/shim`);
 `src/synth_lxr.cpp/.h` (the Teensy Audio object) and `library.json` are kept

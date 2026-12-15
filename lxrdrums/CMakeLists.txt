@@ -225,6 +225,22 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 		endif ()
 	endif ()
 
+	# the engine's silence skipping (LXR_SKIP_SILENCE, from MDT) against the
+	# engine without it: the drum engine on every slot renders the same
+	foreach (skip 1 0)
+		set (t silence_test_${skip})
+		add_executable (${t} tests/silence_test.c ${ENGINE_SRC})
+		target_include_directories (${t} PRIVATE ${ENGINE}/src)
+		target_compile_definitions (${t} PRIVATE LXR_SKIP_SILENCE=${skip})
+		if (MATH_LIBRARY)
+			target_link_libraries (${t} PRIVATE ${MATH_LIBRARY})
+		endif ()
+	endforeach ()
+	set_source_files_properties (tests/silence_test.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+	add_test (NAME silence_skip COMMAND ${CMAKE_COMMAND}
+		-DSKIP=$<TARGET_FILE:silence_test_1> -DNOSKIP=$<TARGET_FILE:silence_test_0>
+		-DOUT=${CMAKE_CURRENT_BINARY_DIR}/silence_test -P ${TESTS}/check_silence.cmake)
+
 	add_executable (resampler_test tests/resampler_test.c src/resampler.c)
 	target_include_directories (resampler_test PRIVATE src)
 	if (MATH_LIBRARY)

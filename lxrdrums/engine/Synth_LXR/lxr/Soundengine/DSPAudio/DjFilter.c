@@ -75,6 +75,12 @@ IN_ITCM_RAM __attribute__((noinline)) static void djFilter_channel(int32_t* buf,
 	*ic2eq = ic2;
 }
 
+uint8_t djFilter_isOff(void)
+{
+	const int16_t offset = (int16_t)djFilter_value - DJ_FILTER_OFF;
+	return djFilter_mode == 0 && (offset < 0 ? -offset : offset) <= DJ_FILTER_DEAD_ZONE;
+}
+
 //once per block: runs from flash, only the sample loop is in ITCM
 uint8_t djFilter_process(int32_t* mix, int32_t* mix2)
 {

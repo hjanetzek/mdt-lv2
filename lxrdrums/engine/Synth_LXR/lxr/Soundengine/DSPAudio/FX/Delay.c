@@ -36,6 +36,18 @@ LXR_FX_FLASH void Delay_init(Delay* d)
 
 	initOnePole(&d->tone);
 	initOnePole(&d->tone2);
+
+	//FxBus_init() clears FX_BUFFER before
+	d->silentWrites = FX_BUFFER_SIZE + 1;
+}
+
+//MDT: one sample written to FX_BUFFER (Delay.silentWrites)
+static inline void Delay_countWrite(Delay* d, int16_t itg)
+{
+	if(itg != 0)
+		d->silentWrites = 0;
+	else if(d->silentWrites <= FX_BUFFER_SIZE)
+		d->silentWrites++;
 }
 
 float interpolate_s16(float a, float b, float x)
@@ -157,6 +169,7 @@ LXR_FX_FLASH void Delay_processPingPong(Delay *d, int16_t *fxBuffer,int32_t* out
 			if(val > 1.f) val = 1.f;
 			else if(val < -1.f) val = -1.f;
 			FX_BUFFER[(FX_BUFFER_SIZE>>1) + d->write] = (__fp16)val;//(itg/32767.f);
+			Delay_countWrite(d, itg);
 
 			//right delay line
 			itg = (__QADD16(fxBuffer[idx2] , (int16_t)(outR*d->feedback)));
@@ -164,6 +177,7 @@ LXR_FX_FLASH void Delay_processPingPong(Delay *d, int16_t *fxBuffer,int32_t* out
 			if(val > 1.f) val = 1.f;
 			else if(val < -1.f) val = -1.f;
 			FX_BUFFER[d->write++] = (__fp16)val;//(itg/32767.f);
+			Delay_countWrite(d, itg);
 			//*signalFeedback = out;
 
 			d->write &= FX_BUFFER_SIZE>>1;
@@ -250,6 +264,7 @@ void Delay_process(Delay *d, int16_t *fxBuffer,int32_t* outL, int32_t* outR, uin
     if(val > 1.f) val = 1.f;
     else if(val < -1.f) val = -1.f;
     FX_BUFFER[d->write++] = (__fp16)val;//(itg/32767.f);
+    Delay_countWrite(d, itg);
     //*signalFeedback = out;
 
     d->write &= FX_BUFFER_SIZE;

@@ -32,4 +32,8 @@ extern volatile uint8_t djFilter_reso;
  * returns 1 if it changed them (0 while off) */
 uint8_t djFilter_process(int32_t* mix, int32_t* mix2);
 
+/** 1 while the filter is off and its knob is in the off zone: djFilter_process()
+ * would not change the mix (MDT: the engine may skip silent blocks) */
+uint8_t djFilter_isOff(void);
+
 #endif /* DJFILTER_H_ */

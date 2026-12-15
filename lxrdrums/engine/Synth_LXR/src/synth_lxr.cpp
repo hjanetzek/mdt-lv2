@@ -83,7 +83,29 @@ void AudioSynthLXR::midiCC (uint8_t cc, uint8_t value)
 
 void AudioSynthLXR::update (void)
 {
-	// outputs 0, 1: both mixes; 2, 3: LO; 4, 5: HI
+	// outputs 0, 1: both mixes; 2, 3: LO; 4, 5: HI. While the engine is
+	// silent (lxr_engine_render_split() 0), nothing is transmitted.
+	int16_t mixes[4][AUDIO_BLOCK_SAMPLES];
+	bool sounding = false;
+	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i += LXR_ENGINE_BLOCK)
+	{
+		if (lxr_engine_render_split (mixes[0] + i, mixes[1] + i, mixes[2] + i, mixes[3] + i))
+		{
+			sounding = true;
+		}
+		else
+		{
+			for (int m = 0; m < 4; m++)
+			{
+				memset (mixes[m] + i, 0, LXR_ENGINE_BLOCK * sizeof mixes[m][0]);
+			}
+		}
+	}
+	if (!sounding)
+	{
+		return;
+	}
+
 	audio_block_t *out[6];
 	for (int o = 0; o < 6; o++)
 	{
@@ -98,14 +120,14 @@ void AudioSynthLXR::update (void)
 		}
 	}
 
-	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i += LXR_ENGINE_BLOCK)
+	for (int m = 0; m < 4; m++)
 	{
-		lxr_engine_render_split (out[2]->data + i, out[3]->data + i, out[4]->data + i, out[5]->data + i);
+		memcpy (out[2 + m]->data, mixes[m], sizeof mixes[m]);
 	}
 	for (unsigned i = 0; i < AUDIO_BLOCK_SAMPLES; i++)
 	{
-		out[0]->data[i] = saturate16 (out[2]->data[i] + out[4]->data[i]);
-		out[1]->data[i] = saturate16 (out[3]->data[i] + out[5]->data[i]);
+		out[0]->data[i] = saturate16 (mixes[0][i] + mixes[2][i]);
+		out[1]->data[i] = saturate16 (mixes[1][i] + mixes[3][i]);
 	}
 
 	for (int o = 0; o < 6; o++)

@@ -40,6 +40,12 @@ enum
 
 void mixer_init();
 void  mixer_calcNextSampleBlock(int16_t* output,int16_t* output2);
+//MDT: mixer_calcNextSampleBlock() in two parts, and a silent block instead
+//of the audio part while mixer_isSilent() (the engine skips silent blocks)
+void mixer_calcControlBlock(void);
+void mixer_calcAudioBlock(int16_t* output,int16_t* output2);
+uint8_t mixer_isSilent(void);
+void mixer_calcSilentBlock(void);
 
 /* The voices and the FX return are summed into 32-bit buffers (interleaved
  * L/R like the DMA buffers), so that the sum can exceed the 16-bit range

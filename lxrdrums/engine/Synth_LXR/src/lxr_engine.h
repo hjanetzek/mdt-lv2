@@ -19,6 +19,17 @@
 extern "C" {
 #endif
 
+// the sample rate the voices are tuned for (Hz; the LXR's REAL_FS,
+// Soundengine/config.h): MicroDexed-touch checks it against its own
+// (lxr_drums/lxrdrums.cpp); -DMDT_SAMPLE_RATE=N sets it
+#ifndef LXR_SAMPLE_RATE
+#ifdef MDT_SAMPLE_RATE
+#define LXR_SAMPLE_RATE		MDT_SAMPLE_RATE
+#else
+#define LXR_SAMPLE_RATE		44100
+#endif
+#endif
+
 #define LXR_ENGINE_BLOCK	64	// frames per lxr_engine_render() (the LXR's OUTPUT_DMA_SIZE)
 #define LXR_ENGINE_TRACKS	7
 #define LXR_ENGINE_NOTE		60	// the note that plays a voice at its tuned pitch
@@ -116,8 +127,11 @@ uint32_t lxr_engine_trigger_count (uint8_t track);
 
 // the next LXR_ENGINE_BLOCK frames, added (saturating) to left and right
 void lxr_engine_render (int16_t *left, int16_t *right);
-// the two mixes (LO, HI: lxr_engine_set_split()), written
-void lxr_engine_render_split (int16_t *loL, int16_t *loR, int16_t *hiL, int16_t *hiR);
+// the two mixes (LO, HI: lxr_engine_set_split()), written; 0: the block is
+// silent and nothing was written (after a second of silent output, while no
+// voice sounds and the FX bus has no tail left: the voices' audio is not
+// rendered, their EGs, LFOs and parameter smoothers run on)
+int lxr_engine_render_split (int16_t *loL, int16_t *loR, int16_t *hiL, int16_t *hiR);
 
 // which voices play in which mix: LXR_SPLIT_ENGINE (the drum engine's voices
 // LO, snare, cymbal and hi-hat HI), LXR_SPLIT_KIT (the kit's audio outputs:

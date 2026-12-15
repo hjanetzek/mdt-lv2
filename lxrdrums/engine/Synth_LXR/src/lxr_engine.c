@@ -18,6 +18,7 @@
  */
 
 // needs -I ../lxr -I ../lxr/shim (library.json, the port's build files)
+#include "lxr_engine.h"		// first: LXR_SAMPLE_RATE (the voices' REAL_FS)
 #include "Soundengine/DSPAudio/1PoleLp.c"
 #include "Soundengine/DSPAudio/BufferTools.c"
 #include "Soundengine/DSPAudio/CymbalVoice.c"
@@ -768,31 +769,57 @@ void lxr_engine_status (char *text, unsigned size)
 // HI its DAC 2 ("St2", mix). The LXR's outputs are AC coupled: a DC blocker
 // (one pole high pass, about 10 Hz) on each removes the DC some of its
 // sounds have (the FX bus' tube and fold distortion, offsets)
-void lxr_engine_render_split (int16_t *loL, int16_t *loR, int16_t *hiL, int16_t *hiR)
+// the DC blockers of the four outputs (render_split)
+static float dcX1[4], dcY1[4];
+// output blocks in a row that were silent (all four outputs zero)
+static unsigned silentBlocks;
+// after this many silent blocks (1 s) the engine skips blocks while
+// mixer_isSilent(): the DC blockers and anything after the voices have
+// settled to below an LSB by then
+#define LXR_ENGINE_IDLE_BLOCKS	((unsigned) (REAL_FS / LXR_ENGINE_BLOCK))
+
+int lxr_engine_render_split (int16_t *loL, int16_t *loR, int16_t *hiL, int16_t *hiR)
 {
+	mixer_calcControlBlock ();
+	if (LXR_SKIP_SILENCE && silentBlocks >= LXR_ENGINE_IDLE_BLOCKS && mixer_isSilent ()
+	    && dcX1[0] == 0.f && dcX1[1] == 0.f && dcX1[2] == 0.f && dcX1[3] == 0.f)
+	{
+		mixer_calcSilentBlock ();
+		return 0;
+	}
+
 	int16_t mix[LXR_ENGINE_BLOCK * 2];	// interleaved stereo
 	int16_t mix2[LXR_ENGINE_BLOCK * 2];
-	mixer_calcNextSampleBlock (mix, mix2);
+	mixer_calcAudioBlock (mix, mix2);
 
-	static float x1[4], y1[4];
 	const float r = 1.f - 2.f * (float) M_PI * 10.f / REAL_FS;
 	int16_t *const out[4] = { loL, loR, hiL, hiR };
+	int32_t any = 0;
 	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
 	{
 		for (int c = 0; c < 4; c++)
 		{
 			const float x = c < 2 ? mix2[2 * i + c] : mix[2 * i + c - 2];
-			y1[c] = x - x1[c] + r * y1[c];
-			x1[c] = x;
-			out[c][i] = __SSAT ((int32_t) y1[c], 16);
+			dcY1[c] = x - dcX1[c] + r * dcY1[c];
+			dcX1[c] = x;
+			out[c][i] = __SSAT ((int32_t) dcY1[c], 16);
+			any |= out[c][i];
 		}
 	}
+
+	if (any != 0)
+		silentBlocks = 0;
+	else if (silentBlocks < LXR_ENGINE_IDLE_BLOCKS)
+		silentBlocks++;
+
+	return 1;
 }
 
 void lxr_engine_render (int16_t *left, int16_t *right)
 {
 	int16_t loL[LXR_ENGINE_BLOCK], loR[LXR_ENGINE_BLOCK], hiL[LXR_ENGINE_BLOCK], hiR[LXR_ENGINE_BLOCK];
-	lxr_engine_render_split (loL, loR, hiL, hiR);
+	if (!lxr_engine_render_split (loL, loR, hiL, hiR))
+		return;		// silence
 	for (int i = 0; i < LXR_ENGINE_BLOCK; i++)
 	{
 		left[i] = __SSAT (left[i] + loL[i] + hiL[i], 16);

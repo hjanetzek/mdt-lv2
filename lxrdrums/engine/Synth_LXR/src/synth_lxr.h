@@ -2,7 +2,8 @@
  * synth_lxr.h - the LXR V2 drum voices (lxr_engine.h) as a Teensy Audio
  * object: no inputs, stereo out (0 left, 1 right). One object per program.
  * The methods change the voices under AudioNoInterrupts(), as MDT's other
- * engines.
+ * engines. While the engine is silent (lxr_engine_render_split()), it
+ * transmits nothing (the Teensy Audio convention for silence).
  *
  * Copyright (C) MicroDexed-touch contributors
  * SPDX-License-Identifier: GPL-3.0-only (see LICENSE and NOTICE.md)

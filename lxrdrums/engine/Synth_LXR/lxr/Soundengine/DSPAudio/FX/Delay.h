@@ -67,6 +67,10 @@ typedef struct DelayStruct
 	//RingBuffer timeBuffer;
 	uint8_t delayType;
 
+	//MDT: the samples written as zero in a row (> FX_BUFFER_SIZE: all of
+	//FX_BUFFER is zero, the delay has no tail left; FxBus_isSilent())
+	uint32_t silentWrites;
+
 } Delay;
 
 

@@ -64,6 +64,13 @@ extern INDTCMZ FxBus fxBus;
 
 void FxBus_init();
 void FxBus_process(int16_t *fxBuffer, int32_t* outL,int32_t* outR,int32_t* outL2, int32_t* outR2, uint32_t size);
+//MDT: 1 if the FX bus has no tail: with silent input it outputs silence and
+//FxBus_process() may be skipped without changing the sound (the distortion
+//turns silence into a DC level: never)
+uint8_t FxBus_isSilent(void);
+//MDT: instead of FxBus_process() on a skipped silent block: runs on what is
+//free running (the ring modulator's carrier)
+void FxBus_processSilent(uint32_t size);
 void FxBus_setParameter(uint8_t idx, float value);
 void FxBus_updateParameter();
 //to prevent NaN pollution from delay
