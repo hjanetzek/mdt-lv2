@@ -40,6 +40,10 @@ Status (2026-11-28):
   LICENSE / NOTICE, GitHub CI (Debian trixie, x86_64 / arm64) with
   releases from `edrumsynth-vX.Y.Z` tags, the catalog entry
   `package/Plugins/eDrumSynth` (`PACKAGING.md`, `lxrdrums/PLAN.md` §18).
+  0.5.0: the project state compressed (version 2, the plugin's own LZ77
+  codec, the same in the Python converters): a converted 64-pattern
+  project 5 KB instead of 256 KB, packs an eighth of their size or less
+  (`lxrdrums/PLAN.md` §19).
 - `va/`: **mTrio** and **mAnalog** (MDT's Trio and Analog synths, §4.1).
   Done: desktop build and tests (bit exact against MDT at 44.1 kHz, engine
   at the host rate, no resampler), presets, draft APKBUILD (`mdt-va-lv2`).

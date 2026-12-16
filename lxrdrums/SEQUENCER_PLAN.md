@@ -396,21 +396,53 @@ base).
 
 - One property `<https://github.com/hjanetzek/mdt-lv2/edrumsynth#project>`,
   `atom:Chunk`, flags POD and portable; declared in the TTL. Layout
-  (version 1, little endian; `lxr_sequencer.c`): `"EDSQ"`, u16 version,
-  u16 header size (48), u64 masks of the patterns, kits and songs that
-  follow, the pattern playing, the song, flags (song mode, a current kit
-  follows), the globals' count, the project's name (8 bytes); then the
-  patterns as LXR V3 pattern files (3663 bytes), the kits as LXR kit
-  files with OpenElixir-02's engine block (266), the songs as LXR song
-  files (72), the globals (GLO.CFG's layout, 31 bytes), the current kit
-  (the engine's at saving). Patterns equal to a cleared one, empty kit
-  slots and default songs are left out: an empty project is 345 bytes, the
-  real LXR projects about 236-256 KB (lilv writes it as base64). Readers
-  skip a larger header of a later version.
+  (version 2 since 0.5.0, little endian; `lxr_sequencer.c`): `"EDSQ"`,
+  u16 version, u16 header size (48), u64 masks of the patterns, kits and
+  songs in the payload, the pattern playing, the song, flags (song mode, a
+  current kit follows), the globals' count, the project's name (8 bytes),
+  u32 0; then the payload compressed (`lxr_lz.c`): the patterns as LXR V3
+  pattern files (3663 bytes), the kits as LXR kit files with
+  OpenElixir-02's engine block (266), the songs as LXR song files (72),
+  the globals (GLO.CFG's layout, 31 bytes), the current kit (the engine's
+  at saving); its size follows from the header. Patterns equal to a
+  cleared one, empty kit slots and default songs are left out. Sizes: an
+  empty project 56 bytes (167 with the current kit), the factory styles
+  420-560 bytes, the real LXR projects 0.9-12 KB (the UNTZ project, 64
+  patterns and 64 kits: 5.0 KB); version 1, uncompressed: 345 bytes with
+  the kit, 8 KB, 236-256 KB (lilv writes it as base64). Version 1
+  (0.3.0-0.4.1) is not read any more (refused, the project kept).
+- The codec (`engine/Synth_LXR/src/lxr_lz.c`, `tools/edsbundle.py`
+  `lz_encode()` / `lz_decode()`, the same bytes; README "The project
+  state"): LZ77 over the whole payload, no entropy coding: sequences of
+  `varint L, L literals, varint M - 4, varint D - 1`, LEB128 varints, the
+  decoded size known from the header (the last sequence's literals end
+  there, nothing may follow). The encoder is deterministic and specified:
+  hash chains of 4-byte keys (15-bit hash), the longest match among a
+  chain's first 64 entries (nearest first), one step of lazy matching.
+  Chosen on the real projects (`tmp/lxr`, 9 projects; the payloads
+  compressed, summed): this codec 39.9 KB (UNTZ 5.0 KB), zlib -9 42.6 KB
+  (5.2 KB), LZMA 27.8 KB (3.4 KB); variants (a prototype with 3-byte
+  hashes): a minimum match of 3 42.0 KB, 4 40.6 KB; chains of 32 / 256
+  41.7 / 39.5 KB; greedy without the lazy step 43.6 KB (42.0 with it).
+  Structural transforms didn't help: the patterns (234 KB of mostly
+  default steps) already compress to about 1 KB (UNTZ: 1.1 KB), the kits
+  are most of the rest (UNTZ 3.9 KB, the factory PROJ00's 63 kits
+  11.9 KB), and XOR against the cleared pattern, kits transposed (by
+  parameter), delta or XOR against the previous kit all compressed worse,
+  with this LZ and with zlib. Only entropy coding would gain more (zlib's
+  Huffman: the kits 20-25 % smaller); not worth its code here. Leaving the
+  converter's patterns without steps out would save 60-110 bytes per
+  project and lose their names, kits, lengths and shuffle: not done.
+- The encoder allocates its tables and the payload (`malloc`, about
+  1.4 MB at most; `save()` also the chunk's buffer), the decoder the
+  payload: both in `save()` / `restore()`, outside `run()`; the decoder
+  checks every length and distance against the output and the input (a
+  damaged chunk is refused, never read or written out of bounds:
+  `tests/lz_test.c` fuzzes it).
 - `save()` (may run alongside `run()`) writes the current project; edits
   made while it writes may be half in it (bytes only: memory safe).
-  `restore()` parses into a new project (allocated there; about 0.2 ms
-  for 256 KB on the desktop) and hands it over through an atomic pointer;
+  `restore()` decodes and parses into a new project (allocated there)
+  and hands it over through an atomic pointer;
   `run()` installs it at its start (a block boundary: no allocation, no
   lock; the pattern set and songs are swapped as pointers, the playing
   pattern copied into the backup buffer, the current kit loaded: 0.05 ms
@@ -463,7 +495,8 @@ written by `gen_ttl` from the engine).
 Real projects (`tmp/lxr`, read only, output in a scratch folder; not
 committed): the DLC demo project, the DLC and UNTZ kit projects and the
 factory PROJ00-05 converted (64 patterns each, 3-64 kits, 236-256 KB of
-state; two factory kits with an out of range value: reported with -v).
+state, since 0.5.0 compressed to 0.9-12 KB; two factory kits with an out
+of range value: reported with -v).
 Each chunk read and written again by the engine is identical; 8 s from
 pattern 0 at the project's tempo: the kit-only projects silent (no steps),
 the others play all tracks (no NaN; peaks at full scale with the LXR's
@@ -500,7 +533,8 @@ the input groups as 15 pages after the voices', the outputs as monitors).
   2), Internal mode, Off; restore while running (swapped at the block, the
   position kept); 48 kHz onsets; the panel (every input kind, the
   outputs, the saved project has the edits); state round trip, a state
-  without a project, garbage refused; the kit ports' rules (§10.5);
+  without a project, garbage, a cut chunk and version 1 refused; the kit
+  ports' rules (§10.5);
 - converted projects: synthetic V1-V3 patterns, kits with / without the
   engine block and a short one, a song with a loop, GLO.CFG: the chunk is
   the engine's, the preset plays bit exact as the engine with the project

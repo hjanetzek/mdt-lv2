@@ -1,10 +1,12 @@
 # eDrumSynth
 
-Version 0.4.1 (the zynthian widget in the bundle, for zynthian's package
-catalog; 0.4.0: the engine at the host's rate, synced with MDT; 0.3: the
+Version 0.5.0 (the project state compressed: a converted LXR project is
+5-12 KB instead of 240-256 KB; 0.4.1: the zynthian widget in the bundle,
+for zynthian's package catalog; 0.4.0: the engine at the host's rate,
+synced with MDT; 0.3: the
 LXR's own step sequencer in the plugin; v2.1: the "LXR CC" switch; v2:
 engines per voice slot, MIDI modes, kit presets and the kit converter;
-changes: [Changes in 0.4.1](#changes-in-041), [Changes in 0.4.0](#changes-in-040), [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
+changes: [Changes in 0.5.0](#changes-in-050), [Changes in 0.4.1](#changes-in-041), [Changes in 0.4.0](#changes-in-040), [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
 0.3.0](#changes-in-030), [Changes in
 0.2.0](#changes-in-020), [Changes in 0.1.0](#changes-in-010)). The
 sequencer, its panel ports and its state: [The sequencer](#the-sequencer);
@@ -291,7 +293,8 @@ Zynthian demo snapshot per style (one eDrumSynth chain on MIDI channel 10
 loading the style, its tempo). The presets are generated and committed
 (`cmake --build build --target regenerate` runs `make_factory.py` and
 `gen_ttl`, which adds their manifest entries,
-`tools/factory_patterns.manifest.ttl`); about 260 KB of TTL.
+`tools/factory_patterns.manifest.ttl`); about 150 KB of TTL (a style's
+state is 420-560 bytes, 8 KB before 0.5.0).
 
 ### Converting LXR / MDT kits
 
@@ -443,14 +446,47 @@ songs end or loop. Plan and notes: [SEQUENCER_PLAN.md](SEQUENCER_PLAN.md)
 - **Kits and the controls**: a kit the sequencer loads (or a restored
   state's) is the sound until a control changes; a changed control sets
   its parameter; the engine selectors work as in 0.2.0.
-- **State**: `save preset` stores the project (one chunk: the LXR's
-  pattern, kit and song files in a container); a preset with a project
-  replaces it at the next block, also while playing. 0.2.0 presets keep the
-  project. Zynthian stores the state in snapshots with zynthian-ui's
-  plugin state support (branch `plugin-state`, `docs/snapshot-plugin-state.md`:
-  embedded as `lv2_state`, loaded after the preset); without it, snapshots
-  keep only a preset reference.
+- **State**: `save preset` stores the project (one chunk: a header and
+  the LXR's pattern, kit and song files, compressed since 0.5.0: [the
+  project state](#the-project-state)); a preset with a project replaces it
+  at the next block, also while playing. 0.2.0 presets keep the project;
+  presets and snapshots saved by 0.3.0-0.4.1 (state version 1) don't load
+  their project any more (convert the LXR project again). Zynthian stores
+  the state in snapshots with zynthian-ui's plugin state support (branch
+  `plugin-state`, `docs/snapshot-plugin-state.md`: embedded as
+  `lv2_state`, loaded after the preset); without it, snapshots keep only a
+  preset reference.
 - CPU: as 0.2.0 within the noise; playing, +0.1-0.5 % (desktop).
+
+### The project state
+
+One LV2 State property, `<https://github.com/hjanetzek/mdt-lv2/edrumsynth#project>`,
+an `atom:Chunk` (POD, portable; base64 in a preset's TTL), version 2
+(0.5.0; little endian, `lxr_sequencer.c`):
+
+| Offset | Content |
+|---|---|
+| 0 | `"EDSQ"`, u16 version (2), u16 header size (48) |
+| 8 | u64 masks of the patterns, kit slots and songs in the payload (the others: cleared patterns, no kit, the default songs) |
+| 32 | the pattern playing, the song, flags (1: song mode, 2: a current kit), the globals' count |
+| 36 | the project's name (8 bytes), u32 0 |
+| 48 | the payload, compressed |
+
+The payload: the patterns (LXR V3 pattern files, 3663 bytes each), the
+kits (LXR kit files with OpenElixir-02's engine block, 266), the songs
+(LXR song files, 72), the globals (`GLO.CFG`'s layout, 31) and the
+current kit (the engine's); its size follows from the header. The codec
+(`engine/Synth_LXR/src/lxr_lz.c`, the same in `tools/edsbundle.py`): LZ77
+over the whole payload, sequences of `varint L, L literal bytes, varint
+M - 4, varint D - 1` (a match of M bytes D back; LEB128 varints), the last
+one literals only, nothing after it; the encoder is specified to the byte
+(hash chains of 4 bytes, 64 candidates, the longest and nearest, one step
+of lazy matching), so the converters write what the plugin saves. The
+LXR's files are mostly default steps and repeat each other: the patterns
+of a project compress to about 1 KB, the kits (their parameters) are most
+of what's left. The plugin encodes in `save()` and decodes in `restore()`
+(a damaged or cut chunk, or another version, is refused and the project
+kept); `run()` only swaps the decoded project in.
 
 ## LXR projects as presets
 
@@ -479,7 +515,9 @@ plugin state (`lv2_state` in zs3-0's processor: `state.ttl`, the preset with
 itself as subject, and a `manifest.ttl`; zynthian-ui's
 `docs/snapshot-plugin-state.md`), so with Zynthian's plugin state support it
 plays without the bundle installed; older Zynthians use the preset
-reference. A real LXR project is about 240 KB of state.
+reference. A real LXR project is 1-12 KB of state (5 KB for a project of
+64 patterns and 64 kits; 0.4.1: 240-256 KB), the preset about 25 KB of TTL
+(most of it the control values).
 
 ## Converting downloaded LXR packs
 
@@ -509,8 +547,9 @@ tools/lxrpack2lv2.py --out out --install nura:/home/jeff/.local/share/zynthian/m
   unnamed pattern, the LXR's default "LXR", is named after its kit). Each
   is self-contained: its state is the whole project (as `lxr2preset.py`),
   starting on that pattern (Host mode, the project's tempo, the kit it
-  starts with), so any of them loads the project. That makes each preset
-  as large as the project (up to about 350 KB of TTL with 64 kits).
+  starts with), so any of them loads the project. Each preset carries the
+  project (compressed: 1-12 KB, about 25 KB of TTL per preset with the
+  control values).
   `--project` gives one preset per project instead (starting on its first
   pattern with steps).
 - A project without steps (a kit pack) gives a preset per kit (as
@@ -528,13 +567,16 @@ tools/lxrpack2lv2.py --out out --install nura:/home/jeff/.local/share/zynthian/m
   Then refresh the presets (webconf, or restart the UI). `--dry-run`
   prints the commands.
 
-The real packs: the DLC pack (`Hrtl_LXR-02_DLC`: a project with 16 demo
-patterns and a kit project) gives 32 presets in 2 banks (5.8 MB), the UNTZ
-kits pack 16 presets in 1 bank (5.5 MB), the factory SD card image 108
-presets in 6 banks (15.7 MB: 62 kits and five projects with 4-16 patterns
-each, 46 pattern presets); with `--project` 17, 1 and 67 presets (0.6,
-0.35, 2.6 MB). Pack bundles aren't shipped (third
-party content).
+The real packs (0.5.0; 0.4.1's uncompressed state in brackets): the DLC
+pack (`Hrtl_LXR-02_DLC`: a project with 16 demo patterns and a kit
+project) gives 32 presets in 2 banks (0.71 MB; 5.8 MB), the UNTZ kits pack
+16 presets in 1 bank (0.40 MB; 5.5 MB), the factory SD card image 108
+presets in 6 banks (2.1 MB; 15.7 MB: 62 kits and five projects with 4-16
+patterns each, 46 pattern presets); with `--project` 17, 1 and 67
+presets (0.31, 0.026, 1.2 MB; 0.6, 0.35, 2.6 MB). A project's state is
+0.9-12 KB (the UNTZ project, 64 patterns and 64 kits: 5.0 KB, 256 KB
+before); the rest are control values (about 18 KB of TTL per preset) and
+the kit presets. Pack bundles aren't shipped (third party content).
 
 ## Audio
 
@@ -687,6 +729,14 @@ Tests (`ctest`; the validators are skipped when not installed):
   broken the copy is used; without both the import fails with
   `ImportError`. `uniwidgets_pin` (with `-DEDS_UNIWIDGETS_DIR=<uniwidgets
   checkout>`): the copy is the `PIN` commit's.
+- `lz`, `lz_python` (`tests/lz_test.c`; with Python 3
+  `tests/codec_test.py`): the project state's codec
+  (`engine/Synth_LXR/src/lxr_lz.c`): round trips (empty, short, runs,
+  random, periodic, LXR-like projects) within its bound; every cut and an
+  appended byte refused; damaged (bytes changed, inserted, removed) and
+  random input refused or decoded without writing past the output; the
+  Python codec (`tools/edsbundle.py`) writes the same bytes as the C one,
+  and the two refuse or decode damaged input alike.
 - `resampler`: sines through the resampler (44.1 -> 48, 47.999, 96, 32
   kHz): gain, phase, and the rest (aliasing, images, noise) below -80 dB.
 
@@ -754,6 +804,31 @@ line (the generated TTL and `src/ports.h` too). The TTL has `doap:license
 `doap:description` above. The factory presets (kits and pattern presets) are
 made here and are GPL-3.0-only as the plugin; no third-party kits or
 projects are shipped (the converters turn your own into presets).
+
+## Changes in 0.5.0
+
+- The project state (the LV2 state property `#project`, an `atom:Chunk`)
+  is version 2: the header as before, the patterns, kits, songs, globals
+  and the current kit compressed with a small LZ77 codec of the plugin's
+  own (`engine/Synth_LXR/src/lxr_lz.c`, the same in `tools/edsbundle.py`;
+  no new dependencies): [the project state](#the-project-state). A
+  converted LXR project of 64 patterns and 64 kits is 5 KB instead of
+  256 KB (its preset 25 KB of TTL instead of 360 KB), a factory style
+  0.4-0.6 KB instead of 8 KB, converted packs (a preset per pattern) an
+  eighth to a fourteenth of their size.
+- Version 1 states (presets and snapshots saved by 0.3.0-0.4.1, packs
+  converted by them) are not read any more: the plugin logs "an older or
+  unknown project version" and keeps its project (the controls still
+  load). Convert LXR projects and packs again; the factory presets are
+  regenerated.
+- The state is encoded in `save()` and decoded in `restore()` (outside
+  `run()`, which still only swaps the prepared project in); damaged or cut
+  states are refused.
+- Tests: `lz` (`tests/lz_test.c`: round trips, cuts, damaged and random
+  input), `lz_python` (`tests/codec_test.py`: the Python codec, the same
+  bytes as the plugin's, damaged input refused or decoded alike); the
+  state test refuses a cut chunk and a version 1 header.
+- No change to the DSP or the ports.
 
 ## Changes in 0.4.1
 
