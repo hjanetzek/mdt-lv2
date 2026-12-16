@@ -524,8 +524,8 @@
 	doap:homepage <https://github.com/hjanetzek/mdt-lv2> ;
 	doap:shortdesc "Synthesized drums" ;
 	doap:description "Based on the open-source LXR V2 drum machine firmware by Erica Synths (GPL-3.0-only, with Erica Synths' additional terms under GPL-3.0 section 7), through the OpenElixir-02 firmware and MicroDexed-touch; modified (an LV2 plugin, not the original firmware). Not affiliated with or endorsed by Erica Synths; LXR is a trademark of Erica Synths." ;
-	lv2:minorVersion 4 ;
-	lv2:microVersion 1 ;
+	lv2:minorVersion 5 ;
+	lv2:microVersion 0 ;
 	rdfs:comment "Synthesized drums: six voices (bass drum, two toms, snare, cymbal, hi-hat closed and open) from MicroDexed-touch's drum engine, the voices of the OpenElixir-02 firmware (based on the open source LXR V2 firmware by Erica Synths). Each voice runs a drum, snare, cymbal or hi-hat engine. General MIDI drum notes, or channels 1-7 playing the voices chromatically; every voice parameter as a control. The LXR's step sequencer (patterns with parameter locks, flams, probabilities, kits per pattern, songs) following the host's transport, edited through the Seq controls; the project is the plugin's state." ;
 	lv2:requiredFeature urid:map ;
 	lv2:optionalFeature lv2:hardRTCapable , lv2:isLive ;
