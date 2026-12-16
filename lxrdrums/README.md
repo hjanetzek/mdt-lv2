@@ -672,6 +672,35 @@ The tests don't run jalv or anything that creates a JACK client.
 
 ## Packaging
 
+### Zynthian package
+
+eDrumSynth is packaged for zynthian's package catalog
+([zynthian-packages](https://github.com/zynthian/zynthian-packages), webconf
+*Library → Packages*): `../package/Plugins/eDrumSynth/` (`info.yml`, the
+script `eDrumSynth.sh` with the catalog's `zynpackage_lib.sh`, type
+`lv2_plugin`, and the screenshot), which downloads
+`edrumsynth-lv2-<x86_64|arm64>.tar.gz` from this repository's release
+`edrumsynth-vX.Y.Z` and unpacks `edrumsynth.lv2/` into
+`zynthian-plugins/lv2`: the plugin, its presets, its zynthian widget with
+the help page and the widget's private uniwidgets
+([The zynthian widget](#the-zynthian-widget)). Nothing else is installed.
+How it is built, checked and released, and how the catalog PR is made:
+[../PACKAGING.md](../PACKAGING.md).
+
+### CI and releases
+
+`../.github/workflows/build.yml` builds and tests eDrumSynth in Debian trixie
+on x86_64 and arm64 runners (`../tools/package.sh`,
+`../tools/check-bundles.py`) for every change to `lxrdrums/`, `common/` or
+the packaging, publishes the archives as the rolling `latest` prerelease
+from `main`, and as a release for each tag `edrumsynth-vX.Y.Z` (eDrumSynth's
+own tags: the other plugins of the repository get theirs; the tag must equal
+the CMake version and `package/`'s `VERSION`). arm64 builds use
+`-DEDRUMSYNTH_AARCH64_CPU=cortex-a72` (Raspberry Pi 4 and 5); without it the
+build's own flags apply.
+
+### nura
+
 `tools/mktarball.sh [--worktree] [OUTDIR]` writes
 `edrumsynth-VERSION.tar.gz` (HEAD, or the working tree; `lxrdrums/` and
 `common/`) and its sha512sum line; `packaging/APKBUILD` is the draft recipe for nura-builds

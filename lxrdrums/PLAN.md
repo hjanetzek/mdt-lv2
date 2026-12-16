@@ -794,3 +794,72 @@ and back exactly) and a preset with the project as state (via
   (peaks -1 to -5 dBFS, RMS -16 to -19 dBFS); not listened to by a human
   yet: the WAVs (`factory_test BUNDLE WAV_DIR`) are for that.
 
+
+## 18. 0.4.1 (2026-12-16): zynthian's package catalog
+
+Goal: a listing in [zynthian-packages](https://github.com/zynthian/zynthian-packages)
+(webconf *Library → Packages*) for stock ZynthianOS (vangelis / tomita), Tk
+UI only. Research and drafts: zynthian-stuff
+`results/2026-12-16-edrumsynth-upstream-proposal.md`. The layout and tools
+follow dmtry3's zynthian-eka (in the catalog: `PACKAGING.md`). User
+decisions: the sequencer stays on (`seq_mode` default Host); no further CPU
+tests (the armv7 figure stands); releases from mdt-lv2 with eDrumSynth's own
+tags `edrumsynth-vX.Y.Z`, separate from `va/`.
+
+Decisions:
+
+- **One self-contained bundle** (the catalog has no dependencies between
+  packages and its scripts may not run pip): `edrumsynth.lv2` holds the
+  plugin, its TTL and presets, the widget module and its help page
+  (`zyngui/`, declared in the generated `manifest.ttl` as `<URI#zyngui>`,
+  a `zyngui:widget`: zynthian-ui's case A, Eka's URI scheme) and the
+  widget's library. The declaration moved here from uniwidgets
+  (`declarations/edrumsynth-zyngui.lv2`, which declares another UI URI:
+  until uniwidgets drops it, a system with both has two widgets for the
+  plugin).
+- **uniwidgets vendored, pinned, committed**: `third_party/uniwidgets/`
+  holds the Tk-path files (14 files, 4,905 lines, 198 KB; no Qt, shim,
+  standalone, ports, checker) and LICENSE, unchanged, at the commit in
+  `PIN`. Committed rather than fetched at build time: reproducible, offline
+  builds (the CI, nura's abuild, `mktarball.sh`), and the diff of a pin bump
+  is reviewable. A bump: the new commit in `PIN`,
+  `tools/update_uniwidgets.sh <checkout>`, ctest, commit both;
+  `uniwidgets_pin` (`-DEDS_UNIWIDGETS_DIR`) checks the copy against the pin.
+- **A private module name**: zynthian runs every widget in one Python
+  process, so a copy named `uniwidgets` would serve every widget (the first
+  one imported wins). The build renames the copy's absolute imports
+  (`tools/uw_private.cmake`) and installs it as `edrumsynth_uw/`; the
+  module loads it with `importlib` by its path (the package registered
+  under its name before it runs, so its renamed imports resolve; nothing
+  added to `sys.path`). Rewriting at build time keeps the committed copy
+  byte-identical to uniwidgets.
+- **Order**: an installed `uniwidgets` whose API fits (uniwidgets' rule:
+  same major, minor >= the declaration's 0.2) wins (our Qt UI, Nura's
+  package, a later zynthian copy), then the private copy (reused while its
+  `PIN` is the same; an update of the bundle while the UI runs loads the
+  new one), else `ImportError`: zynthian logs it and shows the controller
+  pages (also oram, which has no `zyngui:widget` loader).
+- **Version 0.4.1**: the bundle's content (widget, library, help) and its
+  metadata (`doap:description`, the manifest's UI) changed; DSP, ports and
+  presets didn't. The first tag would be `edrumsynth-v0.4.1`.
+- **Licence**: root `LICENSE` and `NOTICE` (Erica Synths' section 7 terms as
+  they apply: names, marking of modified versions), SPDX lines, the TTL's
+  `doap:description` (based on the LXR firmware, modified, not affiliated);
+  "LXR" only as the origin, never in names. No third-party kits shipped.
+- **CI** (`.github/workflows/build.yml`, as Eka's): Debian trixie containers
+  on x86_64 and arm64 runners, arm64 with `-mcpu=cortex-a72`
+  (`EDRUMSYNTH_AARCH64_CPU`: Pi 4 and 5; empty for every other build),
+  `tools/package.sh` (build, ctest, install, archive) and
+  `tools/check-bundles.py` (lilv); `latest` prerelease from main, a release
+  per tag. The catalog's arch names are `x86_64` / `arm64`
+  (`zynpackage_arch` maps `aarch64`).
+- **The catalog entry** is generated (`tools/package_version.py`) into
+  `package/Plugins/eDrumSynth/`; the PR is the user's
+  (`tools/package_pr.py`).
+
+Open (outside mdt-lv2): uniwidgets fixes the Tk value-label overlap (AMP EG /
+FILTER: "127.0000.000"), then the pin bump and a new screenshot
+(`docs/1-zynthian-tk.png`, then `tools/package_version.py`); uniwidgets
+stops installing `edrumsynth-zyngui.lv2`; a fresh Tk check at 800x480 (the
+SEQ page never shown in Tk); the tag, the release, the forum post and the
+PR (the user's accounts).

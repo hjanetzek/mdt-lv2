@@ -35,6 +35,11 @@ Status (2026-11-28):
   host's rate from 44.1 to 96 kHz with the 44.1 kHz sound (measured per
   voice and feature, `lxrdrums/PLAN.md` §17; the resampler only for other
   rates).
+  0.4.1 (2026-12-16): for zynthian's package catalog: the zynthian widget
+  in the bundle with a private copy of uniwidgets' Tk runtime, root
+  LICENSE / NOTICE, GitHub CI (Debian trixie, x86_64 / arm64) with
+  releases from `edrumsynth-vX.Y.Z` tags, the catalog entry
+  `package/Plugins/eDrumSynth` (`PACKAGING.md`, `lxrdrums/PLAN.md` §18).
 - `va/`: **mTrio** and **mAnalog** (MDT's Trio and Analog synths, §4.1).
   Done: desktop build and tests (bit exact against MDT at 44.1 kHz, engine
   at the host rate, no resampler), presets, draft APKBUILD (`mdt-va-lv2`).
@@ -115,6 +120,10 @@ Common facts:
   (GitHub archive of this repository at a commit); the device-testing
   session takes it into nura's CI (sets, all architectures, the
   `engine_config` default in zynthian-data's `nura-engine-config.json`).
+  For stock zynthian: the package catalog (zynthian-packages), as
+  eDrumSynth (`PACKAGING.md`): one self-contained bundle per plugin (its
+  zynthian widget and presets inside), GitHub CI in Debian trixie on
+  x86_64 / arm64, releases from per-plugin tags (`<symbol>-vX.Y.Z`).
 
 ## 3. Shared code (`common/`)
 
