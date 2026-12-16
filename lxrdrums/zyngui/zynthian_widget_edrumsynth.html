@@ -67,3 +67,16 @@ load one and start zynthian's transport.</li>
 zynthian-my-data/presets/lv2, and LXR projects into zynthian snapshots with zynseq patterns
 (lxr2zynthian.py).</li>
 </ul>
+<h2>Where your presets and packs go</h2>
+<ul>
+<li>eDrumSynth reads no files itself: presets are LV2 presets, found in zynthian's user preset
+folder <code>zynthian-my-data/presets/lv2</code> (ZynthianOS:
+<code>/zynthian/zynthian-my-data/presets/lv2</code>).</li>
+<li>Presets you save in zynthian go there, into <code>eDrumSynth.presets.lv2/</code>, with the
+sequencer's project in the preset.</li>
+<li>Converted packs: run <code>tools/lxrpack2lv2.py</code> on the pack, copy the resulting
+<code>eDrumSynth-&lt;pack&gt;.presets.lv2/</code> into that folder (keep that name: zynthian writes
+your own presets into <code>eDrumSynth.presets.lv2</code>), then refresh the presets in webconf or
+restart zynthian.</li>
+<li>Both stay when you update or uninstall the package: it owns only the plugin bundle.</li>
+</ul>

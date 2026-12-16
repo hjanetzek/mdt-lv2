@@ -241,6 +241,25 @@ all voice controls (the inactive engine groups' at their defaults), the FX
 bus and the overall sample rate; not the DJ filter, the limiter or the MIDI
 mode.
 
+### Where your presets and converted packs go
+
+eDrumSynth reads no files of its own: presets, banks and converted packs
+are LV2 presets that the host finds on its `LV2_PATH`.
+
+- Zynthian's user preset folder `<my-data>/presets/lv2` (ZynthianOS:
+  `/zynthian/zynthian-my-data/presets/lv2`) is on that path. Presets you
+  save in Zynthian land there in the bundle `eDrumSynth.presets.lv2/`
+  (a bank per Zynthian bank), with the sequencer's project in the
+  preset's state.
+- Converted packs: run `tools/lxrpack2lv2.py` on the pack (see
+  [Converting downloaded LXR packs](#converting-downloaded-lxr-packs)),
+  copy the resulting `eDrumSynth-<pack>.presets.lv2/` into that folder
+  (or use `--install`), then refresh the presets (webconf) or restart
+  Zynthian. Keep the converter's bundle names: `eDrumSynth.presets.lv2`
+  is the bundle Zynthian writes your own presets into.
+- Both survive updates and uninstalling the package: the package owns
+  only the plugin bundle `edrumsynth.lv2`.
+
 ### Factory pattern presets
 
 Bank "Factory Patterns" (`edrumsynth.lv2/patterns.ttl`, made here by
