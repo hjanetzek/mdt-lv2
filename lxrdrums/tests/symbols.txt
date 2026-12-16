@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # eDrumSynth control port symbols: API (presets, snapshots, MIDI learn).
 # Frozen for 0.1.0 (0.1.0 renamed 16 symbols of 0.0.1: PLAN.md §14); 0.2.0 added master_lxr_cc; 0.3.0 the sequencer's panel (seq_*, SEQUENCER_PLAN.md §9).
 # Never remove or rename one; new ones are added here when released.

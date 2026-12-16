@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """Tests of tools/lxrformat.py and tools/lxr2zynthian.py (run by ctest):
 
   converter_test.py [-v]

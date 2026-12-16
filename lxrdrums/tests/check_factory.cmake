@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # the factory pattern presets as committed (edrumsynth.lv2/patterns.ttl,
 # tools/factory_patterns.manifest.ttl) == what tools/make_factory.py writes
 # now from the committed presets.ttl and port map (-DPYTHON -DSRC -DOUT)

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """An LXR-02 / OpenElixir-02 project as an eDrumSynth preset that plays it
 with the plugin's own sequencer (eDrumSynth 0.3.0).
 

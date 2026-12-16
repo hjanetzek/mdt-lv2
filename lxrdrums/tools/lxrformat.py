@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """LXR-02 / OpenElixir-02 project files: patterns, songs, kits, tempo, name.
 
 A project folder (PROJxx) holds up to 64 of each, named NN-NAME.EXT (NN

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """Tests of tools/lxrpack2lv2.py (run by ctest): downloaded LXR packs as
 eDrumSynth preset bundles, on synthetic packs written here (no third party
 data):

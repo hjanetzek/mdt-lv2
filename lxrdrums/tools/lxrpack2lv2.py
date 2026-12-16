@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """Downloaded LXR-02 / OpenElixir-02 packs as eDrumSynth LV2 preset bundles.
 
   lxrpack2lv2.py [--out DIR] [--name NAME] [--per-pattern] [--list] [-v]

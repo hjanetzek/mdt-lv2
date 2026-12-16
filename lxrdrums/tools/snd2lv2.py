@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """LXR / MicroDexed-touch synth kits (.snd) as an eDrumSynth LV2 presets bundle.
 
   snd2lv2.py [-o BUNDLE] [--all] [--ports PORTS_JSON] [-v] PATH...

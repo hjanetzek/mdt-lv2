@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # port symbols are API: every symbol in tests/symbols.txt (frozen) is still
 # generated (new ones may be added; add them to symbols.txt once released)
 # (-DGEN -DFROZEN -DOUT)

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # the committed TTL, src/ports.h and tools/edrumsynth_ports.json == what tools/gen_ttl.c writes now
 # (-DGEN -DSRC -DOUT)
 file (MAKE_DIRECTORY ${OUT})

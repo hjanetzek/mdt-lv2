@@ -20,9 +20,9 @@ widgets on the amp EG and filter pages; desktop hosts show their generic UIs.
 
 - URI `https://github.com/hjanetzek/mdt-lv2/edrumsynth`, bundle
   `edrumsynth.lv2`, binary `edrumsynth.so`, `doap:name` "eDrumSynth" (the
-  Zynthian engine key `JV/eDrumSynth`). GPL-3.0-only (the engine's licence
-  and NOTICE: `engine/Synth_LXR/LICENSE`, `NOTICE.md`). "LXR" is an Erica
-  Synths trademark; this is not affiliated with Erica Synths.
+  Zynthian engine key `JV/eDrumSynth`). GPL-3.0-only with Erica Synths'
+  additional terms ([Licence](#licence)). "LXR" is an Erica Synths
+  trademark; this is not affiliated with Erica Synths.
 - 6 voices on 7 tracks: bass drum, tom 1, tom 2, snare, cymbal, hi-hat closed
   and open; each voice slot runs any of the four engines (drum, snare,
   cymbal, hi-hat; default: the stock ones). The LXR's init kit, the FX bus
@@ -626,6 +626,33 @@ The tests don't run jalv or anything that creates a JACK client.
 `edrumsynth-VERSION.tar.gz` (HEAD, or the working tree; `lxrdrums/` and
 `common/`) and its sha512sum line; `packaging/APKBUILD` is the draft recipe for nura-builds
 (`aports/lv2/edrumsynth-lv2/`, `arch="all"`, CMake, ctest in `check()`).
+
+## Licence
+
+eDrumSynth is free software under the GNU General Public License version 3
+only (GPL-3.0-only): `../LICENSE` (the text), `../NOTICE` (the summary for
+the repository). The engine (`engine/Synth_LXR/`) is a modified copy of the
+LXR V2 firmware by Erica Synths (through OpenElixir-02 and
+MicroDexed-touch: `engine/Synth_LXR/ORIGIN.md`), whose licence adds terms
+under GPL-3.0 section 7 (`engine/Synth_LXR/NOTICE.md`) that bind eDrumSynth
+and its modified versions too:
+
+- **Names**: no rights in "Erica Synths", "LXR", "LXR-02" or their logos.
+  eDrumSynth's names (plugin, bundle, presets, packages) don't use them;
+  "LXR" appears only to say where the engine and the file formats come
+  from. eDrumSynth is not affiliated with or endorsed by Erica Synths.
+- **Modified versions are marked**: eDrumSynth has its own name, its
+  engine changes are marked `LV2:` in the sources and listed in
+  `ORIGIN.md`, and the plugin's TTL says it is a modified version
+  (`doap:description`). A fork must keep such marks and must not present
+  itself as Erica Synths firmware.
+
+Every source file of ours carries an `SPDX-License-Identifier: GPL-3.0-only`
+line (the generated TTL and `src/ports.h` too). The TTL has `doap:license
+<https://spdx.org/licenses/GPL-3.0-only>`, `doap:maintainer` and the
+`doap:description` above. The factory presets (kits and pattern presets) are
+made here and are GPL-3.0-only as the plugin; no third-party kits or
+projects are shipped (the converters turn your own into presets).
 
 ## Changes in 0.4.0
 

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """LXR-02 / OpenElixir-02 projects as Zynthian snapshots with eDrumSynth.
 
   lxr2zynthian.py PROJDIR [PROJDIR...] [--patterns N...] [--songs N...]

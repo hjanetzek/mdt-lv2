@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """eDrumSynth presets of LXR projects and kits: the plugin's project chunk
 (its LV2 state) from an LXR project folder, the port values of a project's
 start (its kit and the sequencer's panel), and LV2 preset bundles (banks,

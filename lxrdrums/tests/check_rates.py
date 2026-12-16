@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 """The engine at other rates sounds as at 44.1 kHz: runs rate_eval at 44.1,
 48, 88.2 and 96 kHz and compares each measurement with 44.1 kHz's.
 

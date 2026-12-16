@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # mktarball.sh - the eDrumSynth source tarball for the APKBUILD
 # (packaging/APKBUILD), until lv2/ is published and the recipe downloads
 # its archive.

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # The waiver for sord_validate / lv2_validate: Zynthian (zyngine/zynthian_lv2.py)
 # reads the display priority of ports and port groups as lv2:displayPriority
 # (the lv2core namespace; the LV2 spec defines it as port-props:displayPriority,

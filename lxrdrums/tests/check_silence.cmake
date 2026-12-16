@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # the engine with and without its silence skipping renders the same:
 #   cmake -DSKIP=silence_test_skip -DNOSKIP=silence_test_noskip -DOUT=dir -P check_silence.cmake
 file (MAKE_DIRECTORY ${OUT})

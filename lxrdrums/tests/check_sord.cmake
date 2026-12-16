@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Hannes Janetzek
 # sord_validate on the bundle with the LV2 specifications it uses
 # (-DSORD -DSPECS -DSCHEMA -DBUNDLE; -DDIR: a presets bundle's TTL files
 # too, checked with the plugin's)
