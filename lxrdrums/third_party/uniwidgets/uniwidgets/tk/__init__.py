@@ -5,6 +5,7 @@ a value change is a coords / itemconfigure of that component's items. Colours co
 zynthian_gui_config (the roles table below). The only module of uniwidgets that imports tkinter."""
 
 import logging
+import re
 import threading
 
 from uniwidgets.core import layout as L
@@ -14,6 +15,7 @@ from uniwidgets.core.gestures import Pointer
 from uniwidgets.core.runtime import Host, Instance
 
 _classes = {}
+_DECIMAL = re.compile(r"^(\D*?)(-?\d+\.\d+)(.*)$")     # a value text with decimals: before, number, after
 BOUND_KINDS = {"fader", "knob", "toggle", "selector", "xy", "stepper", "encoder"}
 
 
@@ -197,6 +199,26 @@ class View:
         except Exception:
             pass
         return text, f
+
+    def _set_fit(self, it, key, text, px, width, bold=False):
+        """A value text changed at run time, fitted into width like the labels (fit_text: shrunk to
+        6 px at least; a number that still doesn't fit: fewer decimals, rounded, before it is
+        elided); Tk doesn't clip canvas text, so a long value ran into its neighbours'
+        ("127.0000.000" under eDrumSynth's faders). Measured only when it changes"""
+        if it.get(key + "_text") == text:
+            return
+        it[key + "_text"] = text
+        t, f = self.fit_text(text, px, width, None, bold)
+        m = _DECIMAL.match(text) if t != text else None
+        if m:
+            pre, num, post = m.groups()
+            for k in range(len(num.split(".")[1]) - 1, -1, -1):
+                s = f"{pre}{float(num):.{k}f}{post}"
+                t2, f2 = self.fit_text(s, px, width, None, bold)
+                if t2 == s:
+                    t, f = t2, f2
+                    break
+        self.cv.itemconfigure(it[key], text=t, font=f)
 
     def _new(self, kind, *args, **kw):
         self.creates += 1
@@ -404,7 +426,7 @@ class View:
         cv.coords(it["fill"], cx - sw / 2, yv, cx + sw / 2, g["bottom"])
         cv.coords(it["cap"], cx - cw / 2, yv - ch / 2, cx + cw / 2, yv + ch / 2)
         cv.coords(it["capline"], cx - cw * 0.35, yv, cx + cw * 0.35, yv)
-        cv.itemconfigure(it["value"], text=st.get("text", ""))
+        self._set_fit(it, "value", st.get("text", ""), g["fs"] * 0.9, g["value"][2] - 4)
         cv.itemconfigure(it["frame"], outline=self.c("frame_active") if st.get("sel") else "")
         cv.itemconfigure(it["fill"], fill=a)
         cv.itemconfigure(it["cap"], outline=a, fill=self.c("button") if avail else self.c("track"))
@@ -429,7 +451,8 @@ class View:
         f = st.get("f", 0.0)
         self.cv.itemconfigure(it["arc"], extent=-270 * f if f > 0.004 else -1,
                               outline=self.c(self.accent(rt, n)) if st.get("avail", True) else self.c("label"))
-        self.cv.itemconfigure(it["value"], text=st.get("text", ""))
+        g = it["g"]
+        self._set_fit(it, "value", st.get("text", ""), g["fs"] * 0.9, g["value"][2] - 4)
         self.cv.itemconfigure(it["frame"], outline=self.c("frame_active") if st.get("sel") else "")
         self.updates += 1
 
@@ -612,8 +635,8 @@ class View:
         a = math.radians(float(st.get("angle", 0.0)))
         cx, cy, r = g["cx"], g["cy"], g["r"]
         self.cv.coords(it["ptr"], cx, cy, cx + r * 0.95 * math.sin(a), cy - r * 0.95 * math.cos(a))
-        self.cv.itemconfigure(it["label"], text=st.get("text", ""))
-        self.cv.itemconfigure(it["caption"], text=st.get("caption", ""))
+        self._set_fit(it, "label", st.get("text", ""), g["lh"] * 0.8, g["label"][2] - 4, True)
+        self._set_fit(it, "caption", st.get("caption", ""), g["lh"] * 0.75, g["caption"][2] - 4)
         self.cv.itemconfigure(it["frame"], outline=self.c("frame_active") if st.get("sel") else "")
         self.updates += 4
 
@@ -653,7 +676,7 @@ class View:
         return {"t": self._text(n.rect, "", self.c(n.props.get("role") or "text"), h * n.props.get("size", 0.6))}
 
     def _up_value(self, rt, n, st, it):
-        self.cv.itemconfigure(it["t"], text=st.get("text", ""))
+        self._set_fit(it, "t", st.get("text", ""), n.rect[3] * n.props.get("size", 0.6), n.rect[2] - 4)
 
     @staticmethod
     def _meter_rect(n):
@@ -875,16 +898,53 @@ def make_class(decl):
             self.host = _TkHost(self)
             self.rt = Instance(decl, self.host)
             self.pointer = Pointer(self.rt)
+            self._events = []           # the main thread's calls waiting for the lock
+            self._drain_id = None
             self.widget_canvas.bind("<ButtonPress-1>", lambda e: self._guard(self.pointer.down, e.x, e.y))
             self.widget_canvas.bind("<B1-Motion>", lambda e: self._guard(self.pointer.move, e.x, e.y))
             self.widget_canvas.bind("<ButtonRelease-1>", lambda e: self._guard(self.pointer.up, e.x, e.y))
 
-        def _guard(self, f, *a):
+        def _guard(self, f, *a, main="defer"):
+            """f(*a) under the runtime's lock. The main thread never blocks on it: a thread holding
+            it can be in a Tk call (tkinter hands those to the main thread and waits: an itemconfigure,
+            zynthian's after_idle, the garbage collector deleting a Tk font), so waiting there
+            deadlocked the UI. On the main thread, the lock busy: main="defer" runs f a few ms later
+            (in order with the pointer events), "skip" not at all (the next refresh does it), a
+            number waits that long at most (calls that answer zynthian), then skips f (None)"""
+            if not _main_thread():
+                self._lock.acquire()
+            elif main == "defer":
+                self._events.append((f, a))
+                self._drain()
+                return None
+            elif not self._lock.acquire(timeout=main) if main != "skip" else not self._lock.acquire(False):
+                if main != "skip":
+                    logging.warning(f"uniwidgets {decl.__name__}: busy, {getattr(f, '__name__', f)} skipped")
+                return None
             try:
-                with self._lock:
-                    return f(*a)
+                return f(*a)
             except Exception as e:
                 logging.exception(f"uniwidgets {decl.__name__}: {e}")
+            finally:
+                self._lock.release()
+
+        def _drain(self):
+            """The main thread's calls in order: now, or (lock busy) a few ms later, none dropped"""
+            self._drain_id = None
+            if not self._events:
+                return
+            if self._lock.acquire(blocking=False):
+                try:
+                    while self._events:
+                        f, a = self._events.pop(0)
+                        try:
+                            f(*a)
+                        except Exception as e:
+                            logging.exception(f"uniwidgets {decl.__name__}: {e}")
+                finally:
+                    self._lock.release()
+            elif self._drain_id is None:
+                self._drain_id = self.widget_canvas.after(5, self._drain)
 
         def on_size(self, event):
             if super().on_size(event):
@@ -915,13 +975,13 @@ def make_class(decl):
             self.rt.tick()
 
         def refresh_gui(self):
-            self._guard(self._tick)
+            self._guard(self._tick, main="skip")     # (busy: the next one, 32 ms later)
 
         def zynpot_cb(self, i, dval):
-            return bool(self._guard(self.rt.zynpot, i, dval))
+            return bool(self._guard(self.rt.zynpot, i, dval, main=0.25))
 
         def switch(self, i, t):
-            return bool(self._guard(self.rt.switch, i, t))
+            return bool(self._guard(self.rt.switch, i, t, main=0.25))
 
         def hide_on_select_mode(self):
             return bool(decl.hide_on_select)
@@ -939,7 +999,7 @@ def make_class(decl):
 
     def _cuia(name):
         def f(self, params=None):
-            return bool(self._guard(self.rt.cuia, name, params))
+            return bool(self._guard(self.rt.cuia, name, params, main=0.25))
         f.__name__ = "cuia_" + name
         return f
 

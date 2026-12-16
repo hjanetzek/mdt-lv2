@@ -820,6 +820,15 @@ class Instance:
         gap = PULSE_SEC if sec is None else float(sec)
         now = self.host.now()
         q = self._pulses.setdefault(sym, [])
+        if self._host_trigger(z):
+            # (zynthian fires it: the 1, its hold and the reset; a 0 written would fire again)
+            if q:
+                t = q[-1][0]
+                q += [(t, hi), (t + gap, None)]
+            else:
+                z.set_value(hi)
+                q.append((now + gap, None))     # (a gap before the next pulse)
+            return True
         if q:
             t = q[-1][0]
             q += [(t + gap, hi), (t + 2 * gap, lo)]
@@ -830,6 +839,12 @@ class Instance:
             self._send(z, hi)
             q.append((now + gap, lo))
         return True
+
+    @staticmethod
+    def _host_trigger(z):
+        """A trigger zynthian fires itself (zynthian 2026-12 on, zynthian_controller.get_trigger_rest):
+        each set_value off its rest value is one firing, the engine holds it and resets the port"""
+        return bool(getattr(z, "is_trigger", False)) and callable(getattr(z, "get_trigger_rest", None))
 
     @staticmethod
     def _send(z, v):
@@ -847,7 +862,11 @@ class Instance:
             if q and q[0][0] <= now:
                 _, v = q.pop(0)
                 z = self.zctrls.get(sym)
-                if z is not None:
+                if z is None or v is None:
+                    pass
+                elif self._host_trigger(z):
+                    z.set_value(v)
+                else:
                     self._send(z, v)
                 if q:
                     q[0] = (max(q[0][0], now + PULSE_SEC), q[0][1])
