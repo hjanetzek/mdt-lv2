@@ -114,14 +114,183 @@ def read(path):
         return f.read()
 
 
+# ---- the chunk's codec (engine/Synth_LXR/src/lxr_lz.c: the same bytes) ----
+#
+# Sequences of: varint L, L literal bytes, [varint M - 4, varint D - 1] (a
+# match: M >= 4 bytes from D >= 1 bytes back, possibly overlapping); varint:
+# LEB128, at most 5 bytes. The decoded size is known; the last sequence's
+# literals end exactly there, nothing may follow. The encoder: hash chains
+# of 4-byte keys (u32 LE * 2654435761 mod 2^32 >> 17), the longest match
+# among a chain's first 64 entries (the nearest of equal ones), greedy with
+# one step of lazy matching.
+
+LZ_MIN_MATCH = 4
+LZ_HASH_BITS = 15
+LZ_DEPTH = 64
+LZ_MAX_INPUT = 1 << 21
+
+
+class LZError(ValueError):
+    pass
+
+
+CHUNK_VERSION = 2
+CHUNK_HEADER = 48
+
+
+def _varint(out, v):
+    while v >= 0x80:
+        out.append(v & 0x7F | 0x80)
+        v >>= 7
+    out.append(v)
+
+
+def lz_encode(data):
+    """data (below 2 MiB) encoded, as lxr_lz_encode()"""
+    data = bytes(data)
+    n = len(data)
+    if n >= LZ_MAX_INPUT:
+        raise ValueError("lz_encode: %d bytes is too much" % n)
+    shift = 32 - LZ_HASH_BITS
+    keys = [(int.from_bytes(data[p:p + 4], "little") * 2654435761 & 0xFFFFFFFF) >> shift
+            for p in range(n - LZ_MIN_MATCH + 1)]
+    head = [-1] * (1 << LZ_HASH_BITS)
+    prev = [-1] * n
+    inserted = 0
+
+    def insert_up_to(p):
+        nonlocal inserted
+        last = min(p, len(keys))
+        for q in range(inserted, last):
+            k = keys[q]
+            prev[q] = head[k]
+            head[k] = q
+        inserted = max(inserted, p)
+
+    def match_len(a, b, limit):
+        # common prefix of data[a:] and data[b:], up to limit (in blocks)
+        n = 0
+        step = 32
+        while n < limit:
+            m = min(step, limit - n)
+            if data[a + n:a + n + m] == data[b + n:b + n + m]:
+                n += m
+                step = min(step * 2, 4096)
+                continue
+            if m <= 8:
+                while n < limit and data[a + n] == data[b + n]:
+                    n += 1
+                return n
+            step = 8
+        return n
+
+    def search(p):
+        if p + LZ_MIN_MATCH > n:
+            return 0, 0
+        limit = n - p
+        best = dist = 0
+        c = head[keys[p]]
+        depth = LZ_DEPTH
+        while c >= 0 and depth:
+            length = match_len(c, p, limit)
+            if length > best:
+                best, dist = length, p - c
+                if length == limit:
+                    break
+            c = prev[c]
+            depth -= 1
+        return (best, dist) if best >= LZ_MIN_MATCH else (0, 0)
+
+    out = bytearray()
+    pos = lit = 0
+    while pos < n:
+        insert_up_to(pos)
+        length, dist = search(pos)
+        if length and pos + 1 < n:
+            insert_up_to(pos + 1)
+            length2, dist2 = search(pos + 1)
+            if length2 > length:
+                pos += 1
+                length, dist = length2, dist2
+        if length:
+            _varint(out, pos - lit)
+            out += data[lit:pos]
+            _varint(out, length - LZ_MIN_MATCH)
+            _varint(out, dist - 1)
+            pos += length
+            lit = pos
+        else:
+            pos += 1
+    _varint(out, n - lit)
+    out += data[lit:n]
+    return bytes(out)
+
+
+def lz_decode(src, size):
+    """src decoded into exactly size bytes, as lxr_lz_decode(); LZError if
+    it is damaged or cut"""
+    src = bytes(src)
+    out = bytearray()
+    i = 0
+
+    def varint():
+        nonlocal i
+        v = 0
+        for shift in range(0, 35, 7):
+            if i >= len(src):
+                raise LZError("cut short")
+            b = src[i]
+            i += 1
+            v |= (b & 0x7F) << shift
+            if b < 0x80:
+                return v
+        raise LZError("a varint too long")
+
+    while True:
+        lits = varint()
+        if lits > size - len(out) or lits > len(src) - i:
+            raise LZError("literals past the end")
+        out += src[i:i + lits]
+        i += lits
+        if len(out) == size:
+            if i != len(src):
+                raise LZError("bytes after the end")
+            return bytes(out)
+        length, dist = varint(), varint()
+        if size - len(out) < LZ_MIN_MATCH or length > size - len(out) - LZ_MIN_MATCH or dist >= len(out):
+            raise LZError("a match out of bounds")
+        length += LZ_MIN_MATCH
+        dist += 1
+        if dist >= length:
+            out += out[len(out) - dist:len(out) - dist + length]
+        else:
+            for _ in range(length):
+                out.append(out[-dist])
+
+
+def decode_chunk(m, chunk):
+    """a chunk's (header, payload uncompressed), as lxr_seq_chunk_read()
+    takes it; LZError (a ValueError) if it isn't one"""
+    pm = m["project"]
+    if len(chunk) < CHUNK_HEADER or chunk[:4] != pm["magic"].encode():
+        raise LZError("not an eDrumSynth project")
+    if int.from_bytes(chunk[4:6], "little") != CHUNK_VERSION or int.from_bytes(chunk[6:8], "little") != CHUNK_HEADER:
+        raise LZError("an older or unknown project version")
+    masks = [int.from_bytes(chunk[o:o + 8], "little") for o in (8, 16, 24)]
+    size = (bin(masks[0]).count("1") * pm["pattern_file"] + bin(masks[1]).count("1") * pm["kit_file"]
+            + bin(masks[2]).count("1") * pm["song_file"] + chunk[35] + (pm["kit_file"] if chunk[34] & 2 else 0))
+    return bytes(chunk[:CHUNK_HEADER]), lz_decode(chunk[CHUNK_HEADER:], size)
+
+
 class ProjectChunk:
     """an LXR project folder as the plugin's project chunk"""
 
     def __init__(self, m, folder, warn):
         self.m = m
         pm = m["project"]
-        if pm["version"] != 1 or pm["header"] != 48:
-            raise lxr.FormatError("the port map's project chunk is version %d (this tool writes 1)" % pm["version"])
+        if pm["version"] != CHUNK_VERSION or pm["header"] != CHUNK_HEADER:
+            raise lxr.FormatError("the port map's project chunk is version %d (this tool writes %d)"
+                                  % (pm["version"], CHUNK_VERSION))
         self.project = lxr.Project(folder)
         self.clear = clear_pattern()
         assert len(self.clear) == pm["pattern_file"]
@@ -181,7 +350,8 @@ class ProjectChunk:
         return bytes(NAME_SIZE), params, engines
 
     def chunk(self, pattern, song, song_mode):
-        """the chunk (lxr_sequencer.c: lxr_seq_chunk_write()'s layout)"""
+        """the chunk (lxr_sequencer.c: lxr_seq_chunk_write()'s layout): the
+        header, the payload compressed"""
         pm = self.m["project"]
         pmask = sum(1 << nr for nr, v3 in self.patterns.items() if v3 != self.clear)
         kmask = sum(1 << nr for nr in self.kits)
@@ -199,7 +369,7 @@ class ProjectChunk:
         header[34] = (1 if song_mode else 0) | 2
         header[35] = len(self.globals)
         header[36:44] = self.name
-        out = bytearray(header)
+        out = bytearray()
         for nr in range(lxr.STEPS):
             if pmask >> nr & 1:
                 out += self.patterns[nr]
@@ -212,7 +382,7 @@ class ProjectChunk:
         out += self.globals
         name, params, engines = self.start_kit(pattern)
         out += kit_file(name, params, engines)
-        return bytes(out)
+        return bytes(header) + lz_encode(out)
 
 
 def safe_name(name):

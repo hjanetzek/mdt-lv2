@@ -35,6 +35,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 #include "lxr_engine.h"
+#include "lxr_lz.h"
 #include "lxr_sequencer.h"
 #include "ttl.h"	// common/
 
@@ -57,8 +58,8 @@
 #define TTL		"edrumsynth.ttl"
 #define ZYNGUI_MODULE	"zynthian_widget_edrumsynth.py"	// lxrdrums/zyngui/
 #define ZYNGUI_HELP	"zynthian_widget_edrumsynth.html"
-#define MINOR_VERSION	4
-#define MICRO_VERSION	1
+#define MINOR_VERSION	5
+#define MICRO_VERSION	0
 
 #define MAX_PORTS	400
 #define MAX_GROUPS	96
@@ -1669,9 +1670,10 @@ static void writePortsJson (FILE *f)
 	// sizes, an empty project's globals (GLO.CFG's layout)
 	{
 		lxr_project *p = lxr_seq_project_new ();
-		uint8_t chunk[256];
+		uint8_t chunk[256], globals[256];
 		const size_t n = p ? lxr_seq_chunk_write (p, chunk, sizeof chunk) : 0;
-		if (n < 48 || n != 48u + chunk[35])
+		// its payload: the globals only (no patterns, kits, songs, kit)
+		if (n < 48 || chunk[34] & 2 || lxr_lz_decode (chunk + 48, n - 48, globals, chunk[35]))
 		{
 			fprintf (stderr, "gen_ttl: an empty project's chunk: %zu bytes\n", n);
 			exit (1);
@@ -1683,7 +1685,7 @@ static void writePortsJson (FILE *f)
 			 LXR_SEQ_KIT_FILE, LXR_SEQ_SONG_FILE, LXR_SEQ_NO_KIT);
 		for (int i = 0; i < chunk[35]; i++)
 		{
-			fprintf (f, "%s%u", i ? ", " : "", chunk[48 + i]);
+			fprintf (f, "%s%u", i ? ", " : "", globals[i]);
 		}
 		fprintf (f, "] }");
 		lxr_seq_project_free (p);

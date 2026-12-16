@@ -155,11 +155,14 @@ void lxr_seq_project_free (lxr_project *p);
 // the project being played (to save it; its pattern being played and the
 // engine's kit are taken from the sequencer when serialised)
 lxr_project *lxr_seq_project_current (void);
-// the project as a chunk (lxr_sequencer.c: the format), written into buf
-// (size: lxr_seq_chunk_size()); the size written
-size_t lxr_seq_chunk_size (const lxr_project *p);
+// the project as a chunk (lxr_sequencer.c: the format, compressed), written
+// into buf (size: lxr_seq_chunk_max() is enough for any project); the size
+// written, 0 if it doesn't fit or there is no memory (it allocates: not in
+// the audio thread)
+size_t lxr_seq_chunk_max (void);
 size_t lxr_seq_chunk_write (const lxr_project *p, uint8_t *buf, size_t size);
 // a chunk read into p (from lxr_seq_project_new()): 0, or an error text
+// (damaged or cut input is refused; it allocates: not in the audio thread)
 const char *lxr_seq_chunk_read (lxr_project *p, const uint8_t *buf, size_t size);
 // makes p the project played (at a block boundary, in the audio thread):
 // the pattern and song it says, its current kit into the engine, the

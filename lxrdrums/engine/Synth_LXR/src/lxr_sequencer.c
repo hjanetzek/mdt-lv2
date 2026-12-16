@@ -41,6 +41,7 @@
 #include "Soundengine/DSPAudio/VoiceSlot.h"
 #include "menu/CcNr2Text.h"
 #include "lxr_engine.h"
+#include "lxr_lz.h"
 #include "lxr_sequencer.h"
 
 #include <math.h>
@@ -377,28 +378,32 @@ lxr_project *lxr_seq_project_current (void)
 
 // ---- the chunk (the LV2 state's project) ----
 //
-// Little endian, version 1:
+// Little endian, version 2:
 //   0  "EDSQ"
-//   4  u16 version (1), u16 header size (48)
-//   8  u64 pattern mask: the patterns that follow (the others are cleared,
-//      seq_clearPattern(), without a name)
-//  16  u64 kit mask: the kit slots that follow (the others hold no kit)
-//  24  u64 song mask: the songs that follow (the others as seq_init():
+//   4  u16 version (2), u16 header size (48)
+//   8  u64 pattern mask: the patterns in the payload (the others are
+//      cleared, seq_clearPattern(), without a name)
+//  16  u64 kit mask: the kit slots in the payload (the others hold no kit)
+//  24  u64 song mask: the songs in the payload (the others as seq_init():
 //      song 0 plays pattern 0, the others are empty)
 //  32  u8 pattern playing, u8 song, u8 flags (1: song mode, 2: a current
 //      kit follows), u8 globals (their count)
 //  36  8 bytes the project's name, u32 0
-//  48  the patterns (LXR V3 pattern files, 3663 bytes), the kits (LXR kit
-//      files: name, 247 parameters, OpenElixir-02's engine block, 266
-//      bytes), the songs (LXR song files: name, 64 entries, 72 bytes), the
-//      globals (GLO.CFG: the LXR's globals from PAR_BPM on), the current
-//      kit (a kit file: the engine's kit)
-// Readers take later versions with a larger header (they skip the rest of
-// the header) and stop on a smaller one.
+//  48  the payload, compressed (lxr_lz.c), which is: the patterns (LXR V3
+//      pattern files, 3663 bytes), the kits (LXR kit files: name, 247
+//      parameters, OpenElixir-02's engine block, 266 bytes), the songs (LXR
+//      song files: name, 64 entries, 72 bytes), the globals (GLO.CFG: the
+//      LXR's globals from PAR_BPM on), the current kit (a kit file: the
+//      engine's kit); its size follows from the header
+// Readers take version 2 only (version 1, 0.3.0 - 0.4.1: the payload
+// uncompressed, not read any more).
 
 #define CHUNK_MAGIC	"EDSQ"
-#define CHUNK_VERSION	1
+#define CHUNK_VERSION	2
 #define CHUNK_HEADER	48
+// the largest payload: every pattern, kit and song, 255 globals, a kit
+#define PAYLOAD_MAX	(NUM_PATTERN * LXR_SEQ_PATTERN_FILE + NUM_KIT_SLOTS * (LXR_SEQ_KIT_FILE + LXR_SEQ_SONG_FILE) + 255 \
+			 + LXR_SEQ_KIT_FILE)
 
 static void put16 (uint8_t *o, uint16_t v)
 {
@@ -468,37 +473,47 @@ static uint64_t songMask (const lxr_project *p)
 	return mask;
 }
 
-size_t lxr_seq_chunk_size (const lxr_project *p)
+// the payload's size (the masks and the header's counts)
+static size_t payloadSize (uint64_t pm, uint64_t km, uint64_t sm, size_t numGlobals, int kit)
 {
-	return CHUNK_HEADER + (size_t) popcount64 (patternMask (p)) * LXR_SEQ_PATTERN_FILE
-	       + (size_t) popcount64 (p->kitMask) * LXR_SEQ_KIT_FILE + (size_t) popcount64 (songMask (p)) * LXR_SEQ_SONG_FILE
-	       + NUM_GLOBALS + (p == project || p->hasKit ? LXR_SEQ_KIT_FILE : 0);
+	return (size_t) popcount64 (pm) * LXR_SEQ_PATTERN_FILE + (size_t) popcount64 (km) * LXR_SEQ_KIT_FILE
+	       + (size_t) popcount64 (sm) * LXR_SEQ_SONG_FILE + numGlobals + (kit ? LXR_SEQ_KIT_FILE : 0);
+}
+
+size_t lxr_seq_chunk_max (void)
+{
+	return CHUNK_HEADER + lxr_lz_bound (PAYLOAD_MAX);
 }
 
 size_t lxr_seq_chunk_write (const lxr_project *p, uint8_t *buf, size_t size)
 {
-	const size_t need = lxr_seq_chunk_size (p);
-	if (size < need)
+	if (size < CHUNK_HEADER)
 	{
 		return 0;
 	}
-	// the current project: the sequencer's pattern, song and the engine's kit
+	// the current project: the sequencer's pattern, song and the engine's
+	// kit; the masks read once (the project may change while it's written)
 	const int current = p == project;
-	const uint64_t pm = patternMask (p), sm = songMask (p);
+	const uint64_t pm = patternMask (p), km = p->kitMask, sm = songMask (p);
+	const int kit = current || p->hasKit;
+	uint8_t *payload = malloc (PAYLOAD_MAX);
+	if (!payload)
+	{
+		return 0;
+	}
 	memset (buf, 0, CHUNK_HEADER);
 	memcpy (buf, CHUNK_MAGIC, 4);
 	put16 (buf + 4, CHUNK_VERSION);
 	put16 (buf + 6, CHUNK_HEADER);
 	put64 (buf + 8, pm);
-	put64 (buf + 16, p->kitMask);
+	put64 (buf + 16, km);
 	put64 (buf + 24, sm);
 	buf[32] = current ? seq_activePattern : p->pattern;
 	buf[33] = current ? activeSongNr : p->song;
-	const int kit = current || p->hasKit;
 	buf[34] = (uint8_t) (((current ? seq_songModeEnabled : p->songMode) ? 1 : 0) | (kit ? 2 : 0));
 	buf[35] = NUM_GLOBALS;
 	putName (buf + 36, p->name);
-	uint8_t *o = buf + CHUNK_HEADER;
+	uint8_t *o = payload;
 	for (int pat = 0; pat < NUM_PATTERN; pat++)
 	{
 		if (pm >> pat & 1)
@@ -509,7 +524,7 @@ size_t lxr_seq_chunk_write (const lxr_project *p, uint8_t *buf, size_t size)
 	}
 	for (int k = 0; k < NUM_KIT_SLOTS; k++)
 	{
-		if (p->kitMask >> k & 1)
+		if (km >> k & 1)
 		{
 			writeKit (o, p->kitNames[k], p->kits[k], p->kitEngines[k]);
 			o += LXR_SEQ_KIT_FILE;
@@ -539,34 +554,40 @@ size_t lxr_seq_chunk_write (const lxr_project *p, uint8_t *buf, size_t size)
 		writeKit (o, p->kitName, p->kit, p->engines);
 		o += LXR_SEQ_KIT_FILE;
 	}
-	return (size_t) (o - buf);
+	const size_t n = lxr_lz_encode (payload, (size_t) (o - payload), buf + CHUNK_HEADER, size - CHUNK_HEADER);
+	free (payload);
+	return n ? CHUNK_HEADER + n : 0;
 }
 
 const char *lxr_seq_chunk_read (lxr_project *p, const uint8_t *in, size_t size)
 {
-	if (size < 36 || memcmp (in, CHUNK_MAGIC, 4))
+	if (size < CHUNK_HEADER || memcmp (in, CHUNK_MAGIC, 4))
 	{
 		return "not an eDrumSynth project";
 	}
-	const uint16_t version = get16 (in + 4), header = get16 (in + 6);
-	if (version < 1 || header < CHUNK_HEADER || header > size)
+	if (get16 (in + 4) != CHUNK_VERSION || get16 (in + 6) != CHUNK_HEADER)
 	{
-		return "unknown project version";
+		return "an older or unknown project version";
 	}
 	const uint64_t pm = get64 (in + 8), km = get64 (in + 16), sm = get64 (in + 24);
 	const uint8_t flags = in[34], numGlobals = in[35];
-	const size_t need = header + (size_t) popcount64 (pm) * LXR_SEQ_PATTERN_FILE + (size_t) popcount64 (km) * LXR_SEQ_KIT_FILE
-			    + (size_t) popcount64 (sm) * LXR_SEQ_SONG_FILE + numGlobals + (flags & 2 ? LXR_SEQ_KIT_FILE : 0);
-	if (size < need)
+	const size_t need = payloadSize (pm, km, sm, numGlobals, flags & 2);
+	uint8_t *payload = malloc (need ? need : 1);
+	if (!payload)
 	{
-		return "the project is cut short";
+		return "no memory";
+	}
+	if (lxr_lz_decode (in + CHUNK_HEADER, size - CHUNK_HEADER, payload, need))
+	{
+		free (payload);
+		return "the project is damaged or cut short";
 	}
 	initProject (p);
 	p->pattern = in[32] < NUM_PATTERN ? in[32] : 0;
 	p->song = in[33] < NUM_KIT_SLOTS ? in[33] : 0;
 	p->songMode = flags & 1;
 	getName (p->name, in + 36);
-	const uint8_t *o = in + header;
+	const uint8_t *o = payload;
 	for (int pat = 0; pat < NUM_PATTERN; pat++)
 	{
 		if (pm >> pat & 1)
@@ -600,6 +621,7 @@ const char *lxr_seq_chunk_read (lxr_project *p, const uint8_t *in, size_t size)
 		p->hasKit = 1;
 		readKit (o, LXR_SEQ_KIT_FILE, p->kitName, p->kit, p->engines);
 	}
+	free (payload);
 	return NULL;
 }
 

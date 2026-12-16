@@ -30,6 +30,7 @@
  * SPDX-License-Identifier: GPL-3.0-only
  */
 #include "lxr_engine.h"
+#include "lxr_lz.h"
 #include "lxr_sequencer.h"
 #include "ports.h"
 #include "testhost.h"
@@ -1441,9 +1442,14 @@ static void stateJob (void *arg, th_output *out)
 	res->size[2] = st.size;
 	memcpy (res->chunk[2], st.data, st.size);
 	free (st.data);
-	// garbage: refused
+	// garbage: refused; the project cut short, or as version 1: refused
 	const uint8_t junk[64] = "EDSQ";
 	ok = ok && !pluginRestore (p, junk, sizeof junk);
+	ok = ok && !pluginRestore (p, projectChunk, projectSize - 1) && !pluginRestore (p, projectChunk, 48);
+	static uint8_t v1[300000];
+	memcpy (v1, projectChunk, projectSize);
+	v1[4] = 1;
+	ok = ok && !pluginRestore (p, v1, projectSize);
 	pluginFree (p);
 	res->ok = ok;
 }
@@ -1463,7 +1469,8 @@ static void checkState (void)
 	if (res->ok && res->size[0] == projectSize && !memcmp (res->chunk[0], projectChunk, projectSize)
 	    && !memcmp (res->chunk[1], res->chunk[0], res->size[0]))
 	{
-		printf ("state: save -> restore -> save, %zu bytes, bit exact; a state without a project keeps it; garbage refused\n",
+		printf ("state: save -> restore -> save, %zu bytes, bit exact; a state without a project keeps it; garbage, a cut "
+			"chunk and version 1 refused\n",
 			res->size[0]);
 	}
 	th_output_free (o);
@@ -1480,9 +1487,35 @@ typedef struct
 	uint8_t kit[4][256], engines[4][6];
 } KitPortResult;
 
+// a chunk's payload uncompressed (lxr_sequencer.c: the format): its size, 0
+// if it isn't one
+static size_t chunkPayload (const uint8_t *chunk, size_t size, uint8_t *payload, size_t cap)
+{
+	if (size < 48)
+	{
+		return 0;
+	}
+	size_t n = chunk[35] + (chunk[34] & 2 ? LXR_SEQ_KIT_FILE : 0);
+	for (int i = 0; i < 64; i++)
+	{
+		n += (chunk[8 + i / 8] >> i % 8 & 1) * LXR_SEQ_PATTERN_FILE + (chunk[16 + i / 8] >> i % 8 & 1) * LXR_SEQ_KIT_FILE
+		     + (chunk[24 + i / 8] >> i % 8 & 1) * LXR_SEQ_SONG_FILE;
+	}
+	return n <= cap && !lxr_lz_decode (chunk + 48, size - 48, payload, n) ? n : 0;
+}
+
+// the current kit: the payload's last kit file
 static void currentKit (const Stored *st, uint8_t *params, uint8_t *engines)
 {
-	const uint8_t *k = st->data + st->size - LXR_SEQ_KIT_FILE;
+	static uint8_t payload[300000];
+	const size_t n = chunkPayload (st->data, st->size, payload, sizeof payload);
+	if (n < LXR_SEQ_KIT_FILE)
+	{
+		memset (params, 0xFF, lxr_engine_kit_size ());	// not a chunk: the checks fail
+		memset (engines, 0xFF, 6);
+		return;
+	}
+	const uint8_t *k = payload + n - LXR_SEQ_KIT_FILE;
 	memcpy (params, k + 8, lxr_engine_kit_size ());
 	memcpy (engines, k + LXR_SEQ_KIT_FILE - 6, 6);
 }

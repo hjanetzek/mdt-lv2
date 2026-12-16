@@ -23,7 +23,8 @@
  *   each engine block; its clock follows the host's transport (Host mode)
  *   or its own tempo (Internal); the panel ports (seq_*) select and edit
  *   like the LXR's front panel and show its state.
- * - State: the sequencer's project (patterns, kits, songs) as one chunk;
+ * - State: the sequencer's project (patterns, kits, songs) as one chunk
+ *   (compressed); save() encodes and restore() decodes it outside run(),
  *   restore prepares a copy, run() swaps it in at a block boundary.
  * - Audio: the engine renders 64-frame blocks, rendered when the output
  *   needs them, at the host's rate from 44.1 to 96 kHz (the engine's rate is
@@ -840,7 +841,7 @@ static LV2_State_Status save (LV2_Handle instance, LV2_State_Store_Function stor
 	const lxr_project *p = lxr_seq_project_current ();
 	// the largest a chunk can be: the project may change while it's written
 	// (save runs alongside run())
-	const size_t cap = 48 + 64 * (LXR_SEQ_PATTERN_FILE + LXR_SEQ_KIT_FILE + LXR_SEQ_SONG_FILE) + 256 + LXR_SEQ_KIT_FILE;
+	const size_t cap = lxr_seq_chunk_max ();
 	uint8_t *buf = malloc (cap);
 	if (!buf)
 	{

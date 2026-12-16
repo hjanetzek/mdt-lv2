@@ -37,6 +37,7 @@ sys.dont_write_bytecode = True     # no __pycache__ in the source tree
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.join(HERE, "..", "tools")
 sys.path.insert(0, TOOLS)
+import edsbundle  # noqa: E402
 import lxrformat as lxr  # noqa: E402
 import lxr2preset  # noqa: E402
 import lxr2zynthian as conv  # noqa: E402
@@ -676,23 +677,26 @@ class PresetTest(Base):
         r, text, values = self.preset()
         c = r["chunk"]
         self.assertEqual(c[:4], b"EDSQ")
-        self.assertEqual(int.from_bytes(c[4:6], "little"), 1)
+        self.assertEqual(int.from_bytes(c[4:6], "little"), 2)
         pm, km, sm = (int.from_bytes(c[o:o + 8], "little") for o in (8, 16, 24))
         self.assertEqual(pm, 0b111)        # pattern 0 without steps is kept (its name, its bytes)
         self.assertEqual(km, 0b11)
         self.assertEqual(sm, 1 << 3)
         self.assertEqual((c[32], c[33], c[34]), (1, 0, 2))   # the first pattern with steps, no song mode, a kit
         self.assertEqual(c[36:44], b"TESTPROJ")
-        self.assertEqual(len(c), 48 + 3 * 3663 + 2 * 266 + 72 + 31 + 266)
+        # the payload (compressed): the patterns, kits, songs, globals, the start kit
+        _, payload = edsbundle.decode_chunk(PORTS, c)
+        self.assertEqual(len(payload), 3 * 3663 + 2 * 266 + 72 + 31 + 266)
+        self.assertLess(len(c), 48 + 1500)
         # GLO.CFG's pattern change mode 0: the start kit is kit 0
-        self.assertEqual(c[-266:-266 + 8], b"KITZERO\0")
+        self.assertEqual(payload[-266:-266 + 8], b"KITZERO\0")
         self.assertIn('"^^xsd:base64Binary', text)
         self.assertIn("<%s>" % PORTS["project"]["property"], text)
         # V1 pattern 2 as V3: no timing (shift none), kit 0
-        o = 48 + 2 * 3663
-        self.assertEqual(c[o + 8:o + 14], b"PatV03")
-        self.assertEqual(c[o + 14 + 448:o + 14 + 512], bytes([0x70] * 64))
-        self.assertEqual(c[o + 3662], 0)
+        o = 2 * 3663
+        self.assertEqual(payload[o + 8:o + 14], b"PatV03")
+        self.assertEqual(payload[o + 14 + 448:o + 14 + 512], bytes([0x70] * 64))
+        self.assertEqual(payload[o + 3662], 0)
 
     def test_values(self):
         r, text, values = self.preset()

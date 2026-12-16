@@ -87,6 +87,10 @@ and the front panel's LED pulse), `presetManager.c` (the kits in RAM are the
 project's; no SD card), `seq_tick()` (compiled, not called), the MIDI clock
 (`clockSync.c` compiled, not called: the host's transport instead).
 
+`src/lxr_lz.c` (new in 0.5.0, `src/lxr_lz.h`): the LZ77 codec of the
+project chunk (version 2: its payload compressed); the plugin's own code,
+not from the firmware.
+
 ## Changes in this copy
 
 Changes for the LV2 plugin are marked `LV2:` in the code and listed here, so

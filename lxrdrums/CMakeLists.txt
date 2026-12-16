@@ -12,7 +12,7 @@
 # No architecture specific flags here: they come from the build (CFLAGS).
 
 cmake_minimum_required (VERSION 3.16)
-project (edrumsynth VERSION 0.4.1 LANGUAGES C)
+project (edrumsynth VERSION 0.5.0 LANGUAGES C)
 
 option (EDS_TESTS "build the tests (ctest)" ON)
 # arm64 release builds for zynthian (CI, tools/package.sh): a CPU for every
@@ -41,7 +41,7 @@ find_library (MATH_LIBRARY m)
 # generator and the render test host
 set (COMMON ${CMAKE_CURRENT_SOURCE_DIR}/../common)
 set (ENGINE ${CMAKE_CURRENT_SOURCE_DIR}/engine/Synth_LXR)
-set (ENGINE_SRC ${ENGINE}/src/lxr_engine.c ${ENGINE}/src/lxr_sequencer.c)
+set (ENGINE_SRC ${ENGINE}/src/lxr_engine.c ${ENGINE}/src/lxr_sequencer.c ${ENGINE}/src/lxr_lz.c)
 set (BUNDLE edrumsynth.lv2)
 set (BUNDLE_DIR ${CMAKE_CURRENT_BINARY_DIR}/${BUNDLE})
 
@@ -58,6 +58,8 @@ endif ()
 set_source_files_properties (${ENGINE_SRC} PROPERTIES
 	INCLUDE_DIRECTORIES "${ENGINE}/lxr;${ENGINE}/lxr/shim"
 	COMPILE_OPTIONS "${ENGINE_OPTIONS}")
+# the chunk's codec is the plugin's own code: warnings on
+set_source_files_properties (${ENGINE}/src/lxr_lz.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
 
 # ---- the plugin ----
 
@@ -352,6 +354,17 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	set (EDS_UNIWIDGETS_DIR "" CACHE PATH "a uniwidgets git checkout, to check third_party/uniwidgets against its PIN")
 	if (EDS_UNIWIDGETS_DIR)
 		add_test (NAME uniwidgets_pin COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/update_uniwidgets.sh --check ${EDS_UNIWIDGETS_DIR})
+	endif ()
+
+	# the chunk's codec: round trips, damaged input; the Python codec
+	# (tools/edsbundle.py) against it
+	add_executable (lz_test tests/lz_test.c ${ENGINE}/src/lxr_lz.c)
+	target_include_directories (lz_test PRIVATE ${ENGINE}/src)
+	set_source_files_properties (tests/lz_test.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+	add_test (NAME lz COMMAND lz_test)
+	if (Python3_Interpreter_FOUND)
+		add_test (NAME lz_python COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/codec_test.py $<TARGET_FILE:lz_test>
+			${CMAKE_CURRENT_BINARY_DIR}/codec_test)
 	endif ()
 
 	add_executable (resampler_test tests/resampler_test.c src/resampler.c)
