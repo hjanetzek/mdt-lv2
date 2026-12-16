@@ -7,7 +7,7 @@ source "$ZYNTHIAN_DIR/zynthian-packages/zynpackage_lib.sh"
 PACKAGE_TYPE="lv2_plugin"
 GITHUB="hjanetzek/mdt-lv2"
 # Release tag (edrumsynth-vX.Y.Z), or empty: the latest build of the default branch
-VERSION="edrumsynth-v0.4.1"
+VERSION="edrumsynth-v0.5.0"
 SYMBOL="edrumsynth"
 PLUGIN_URI="https://github.com/hjanetzek/mdt-lv2/edrumsynth"
 
