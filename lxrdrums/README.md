@@ -1,9 +1,10 @@
 # eDrumSynth
 
-Version 0.4.0 (the engine at the host's rate, synced with MDT; 0.3: the
+Version 0.4.1 (the zynthian widget in the bundle, for zynthian's package
+catalog; 0.4.0: the engine at the host's rate, synced with MDT; 0.3: the
 LXR's own step sequencer in the plugin; v2.1: the "LXR CC" switch; v2:
 engines per voice slot, MIDI modes, kit presets and the kit converter;
-changes: [Changes in 0.4.0](#changes-in-040), [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
+changes: [Changes in 0.4.1](#changes-in-041), [Changes in 0.4.0](#changes-in-040), [Changes in 0.3.2](#changes-in-032), [Changes in 0.3.1](#changes-in-031), [Changes in
 0.3.0](#changes-in-030), [Changes in
 0.2.0](#changes-in-020), [Changes in 0.1.0](#changes-in-010)). The
 sequencer, its panel ports and its state: [The sequencer](#the-sequencer);
@@ -36,6 +37,42 @@ widgets on the amp EG and filter pages; desktop hosts show their generic UIs.
   instance per process (the engine is global state; jalv / Zynthian run one
   plugin per process): a second instance in the same process is refused.
 - The plan and its decisions: [PLAN.md](PLAN.md).
+
+## The zynthian widget
+
+The bundle declares a zynthian widget (`manifest.ttl`: `<URI> ui:ui
+<URI#zyngui>`, a `zyngui:widget` with `ui:binary
+<zynthian_widget_edrumsynth.py>` and `zyngui:help
+<zynthian_widget_edrumsynth.html>`), which zynthian's Tk UI (vangelis /
+tomita, zynthian-ui since a1527c99) loads from the bundle; older zynthians
+show the controller pages. Sources: `zyngui/` (the module is a uniwidgets
+declaration: voices with audition pads, SOUND / MOD / FX pages, the
+sequencer's SEQ page; the help page). Desktop hosts ignore it.
+
+The module needs the uniwidgets library, which a stock zynthian doesn't
+have, and a catalog package may not install anything outside its bundle.
+So the bundle carries a copy of uniwidgets' Tk runtime:
+
+- `third_party/uniwidgets/`: the library's Tk-path files (`__init__.py`,
+  `core/{__init__,binding,bundle,draw,gestures,layout,marks,models,nodes,runtime,theme,widget}.py`,
+  `tk/__init__.py`, about 200 KB of pure Python) and its `LICENSE`
+  (GPL-3.0-or-later), unchanged, at the commit in `third_party/uniwidgets/PIN`
+  (the one line to change; `tools/update_uniwidgets.sh [SOURCE]` then
+  refreshes the copy from a uniwidgets checkout or GitHub, `--check`
+  compares). Committed, so builds are reproducible and offline (the
+  release CI, nura's abuild).
+- The build puts it into the bundle as the package **`edrumsynth_uw`**
+  (`tools/uw_private.cmake`: the absolute `from uniwidgets...` imports
+  renamed, nothing else; with `LICENSE`, `PIN`, `README`). Never as
+  `uniwidgets`: zynthian runs every widget in one Python process, and the
+  first module named `uniwidgets` would serve every widget.
+- The module's library (`_uniwidgets()` at its top): an installed
+  `uniwidgets` whose API fits the declaration (`zw.API`: the same major,
+  minor at least the declaration's `API = (0, 2)`, uniwidgets' own rule),
+  else the bundle's `edrumsynth_uw` (loaded by path with `importlib`, not
+  through `sys.path`; reused while its `PIN` is the same, reloaded when an
+  update brought another). If neither loads, the import raises
+  `ImportError`: zynthian logs it and shows the controller pages.
 
 ## MIDI: the General MIDI drum map, Kit and Multi mode
 
@@ -615,6 +652,19 @@ Tests (`ctest`; the validators are skipped when not installed):
   `snd2lv2.py`'s; zip = folder; unsafe members skipped and reported,
   nothing written outside the output); `sord_validate_pack`, `lilv_pack`
   (the project preset restored through lilv).
+- `widget`, `widget_installed` (with Python 3; `tests/widget_test.py`): the
+  bundle in the build tree and installed (`install_bundle`: `cmake
+  --install` to a DESTDIR): the widget files are there, `edrumsynth_uw` is
+  `third_party/uniwidgets` with only the imports renamed; the module
+  imported as zynthian does (by path), in `python3 -I -S` with tkinter
+  blocked: without a uniwidgets it runs on `edrumsynth_uw` (every module
+  from the bundle, none named `uniwidgets`, no tkinter) and `zw.export`
+  gives its placeholder class for the `EDrumSynth` declaration; imported
+  again it reuses the copy, a bundle with another `PIN` loads its own; an
+  installed uniwidgets with API 0.9 is preferred, with API 0.1, 1.0 or
+  broken the copy is used; without both the import fails with
+  `ImportError`. `uniwidgets_pin` (with `-DEDS_UNIWIDGETS_DIR=<uniwidgets
+  checkout>`): the copy is the `PIN` commit's.
 - `resampler`: sines through the resampler (44.1 -> 48, 47.999, 96, 32
   kHz): gain, phase, and the rest (aliasing, images, noise) below -80 dB.
 
@@ -653,6 +703,17 @@ line (the generated TTL and `src/ports.h` too). The TTL has `doap:license
 `doap:description` above. The factory presets (kits and pattern presets) are
 made here and are GPL-3.0-only as the plugin; no third-party kits or
 projects are shipped (the converters turn your own into presets).
+
+## Changes in 0.4.1
+
+- The bundle carries its zynthian widget: `zynthian_widget_edrumsynth.py`
+  (the uniwidgets declaration, until now in the uniwidgets repository's
+  `edrumsynth-zyngui.lv2`) and its help page, declared in `manifest.ttl`
+  (`<URI#zyngui>`, a `zyngui:widget`), with a private copy of uniwidgets'
+  Tk runtime (`edrumsynth_uw/`): [The zynthian widget](#the-zynthian-widget).
+- The TTL: `doap:description` (based on the LXR firmware, modified, not
+  affiliated), SPDX lines; root `LICENSE` and `NOTICE`.
+- No change to the DSP, the ports or the presets.
 
 ## Changes in 0.4.0
 

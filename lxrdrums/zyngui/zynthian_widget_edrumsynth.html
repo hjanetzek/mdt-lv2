@@ -1,0 +1,69 @@
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<h1>eDrumSynth</h1>
+<p>Synthesized drums: six voices on seven tracks (bass drum, tom 1, tom 2, snare, cymbal, closed and
+open hi-hat), an FX bus (distortion, ring modulator, compressor, delay), a DJ filter and a limiter.
+The engine is the open-source LXR drum machine firmware's (through OpenElixir-02 and
+MicroDexed-touch), modified; not affiliated with Erica Synths. One eDrumSynth per chain.</p>
+
+<h2>Playing</h2>
+<ul>
+<li><b>Kit</b> mode (MIDI MODE KIT, the default): the General MIDI drum notes on any channel play the
+tracks at their tuned pitch, with the note's velocity: bass drum 35, 36; tom 1 45, 47, 48, 50; tom 2
+41, 43; snare 37-40; cymbal 49, 51, 52, 55, 57, 59; closed hi-hat 42, 44; open hi-hat 46 (closed and
+open choke each other). Play it from zynseq, the pads or any keyboard.</li>
+<li><b>Multi</b> mode: channel 10 plays the drum map, channels 1-7 play tracks 1-7 chromatically
+(note 60 = the tuned pitch). Set the chain to all MIDI channels for it.</li>
+<li><b>LXR CC</b> (off by default): CCs and NRPNs set the engine's parameters as on the LXR. Leave it off
+unless the CCs reaching the chain are meant for the engine: pedals and volume CCs would change the sound.</li>
+</ul>
+
+<h2>The widget</h2>
+<ul>
+<li><b>Voices:</b> tap a voice to select it; its pad plays its note.</li>
+<li><b>SOUND / MOD:</b> the selected voice's sections. Each voice slot runs one of four engines (ENGINE:
+drum, snare, cymbal, hi-hat); MOD shows the sections of the slot's engine (mod EG, FM, noise, mod
+oscillators), the transient and the LFO.</li>
+<li><b>FX:</b> the FX bus and the master section.</li>
+<li><b>KIT / MULTI, LXR CC:</b> the MIDI mode and the LXR CC map.</li>
+<li>A section is an encoder group: touch a control to select it, the four knobs drive it.
+<b>Up/down:</b> voice. <b>Left/right:</b> group. <b>Z:</b> zynthian's own controller pages (every
+control, in pages of four).</li>
+<li><b>LEARN:</b> while lit, touch a control to MIDI learn it. <b>OPT:</b> while lit, touch a control for
+its options. Tap again (or BACK) to leave.</li>
+</ul>
+
+<h2>The sequencer (SEQ)</h2>
+<p>The LXR's own step sequencer, for playing LXR projects and the pattern presets: patterns of 7 tracks
+x 64 steps with parameter locks, flams, shift and probabilities, a kit per pattern, songs. zynseq stays
+the normal way to drive eDrumSynth; the built-in sequencer only plays once a project is loaded.</p>
+<ul>
+<li><b>OFF / HOST / INT:</b> its clock. HOST (default) follows zynthian's transport (start, stop,
+tempo); INT plays its own tempo with PLAY; OFF: MIDI only.</li>
+<li><b>The grid:</b> the 7 tracks (BD, T1, T2, SD, CY, CH, OH) x the 16 steps of the page. Lit steps play,
+the bar is each track's playhead, a track's label flashes when it triggers, muted tracks are dim, the
+steps past a track's length are darker. <b>Tap</b> a step to switch it on or off (it is selected
+too); <b>hold</b> it to select it only. <b>Left/right:</b> step (at the end of a page the next page).
+<b>Up/down:</b> track.</li>
+<li><b>STEP:</b> the selected step's velocity, note, probability, flam, time shift and two parameter
+locks. <b>TRACK:</b> the track, its length, the Euclid fill and rotation (EUCLID writes it), CLEAR,
+the mutes. <b>PATTERN:</b> the pattern to edit and to play, shuffle, tempo, COPY / PASTE / CLEAR, the
+kit, song mode and the song.</li>
+<li>Values with <b>&minus; / +</b> step by one; hold a button to repeat, or turn the knob of the
+selected group.</li>
+<li>The project lives in the plugin's state: <b>save a preset</b> to keep your edits (zynthian's
+snapshots keep only the preset).</li>
+</ul>
+
+<h2>Presets</h2>
+<ul>
+<li><b>Factory:</b> Init (the init kit), Two Snares (tom 2 as a clap), All Drums (every slot on the drum
+engine).</li>
+<li><b>Factory Patterns:</b> House, Techno, Breakbeat, Electro, Hip-Hop, Dub One Drop, Polyrhythm,
+Euclid: a small project each (two patterns, its kits, a song) that the sequencer plays in HOST mode:
+load one and start zynthian's transport.</li>
+<li>Your own LXR kits and projects: the converters in the source repository
+(github.com/hjanetzek/mdt-lv2, lxrdrums/tools) turn .snd kits (snd2lv2.py), LXR project folders
+(lxr2preset.py) and downloaded packs (lxrpack2lv2.py) into preset bundles for
+zynthian-my-data/presets/lv2, and LXR projects into zynthian snapshots with zynseq patterns
+(lxr2zynthian.py).</li>
+</ul>

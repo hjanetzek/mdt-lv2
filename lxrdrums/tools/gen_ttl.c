@@ -55,8 +55,10 @@
 #define NAME		"eDrumSynth"
 #define BINARY		"edrumsynth.so"
 #define TTL		"edrumsynth.ttl"
+#define ZYNGUI_MODULE	"zynthian_widget_edrumsynth.py"	// lxrdrums/zyngui/
+#define ZYNGUI_HELP	"zynthian_widget_edrumsynth.html"
 #define MINOR_VERSION	4
-#define MICRO_VERSION	0
+#define MICRO_VERSION	1
 
 #define MAX_PORTS	400
 #define MAX_GROUPS	96
@@ -1452,8 +1454,15 @@ static void writeManifest (FILE *f, const char *extra)
 		 "@prefix lv2: <http://lv2plug.in/ns/lv2core#> .\n"
 		 "@prefix pset: <http://lv2plug.in/ns/ext/presets#> .\n"
 		 "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
+		 "@prefix ui: <http://lv2plug.in/ns/extensions/ui#> .\n"
+		 "@prefix zyngui: <http://zynthian.org/ns/lv2/zyngui#> .\n"
 		 "\n");
 	ttl_manifest_plugin (f, URI, BINARY, TTL);
+	// the zynthian widget in this bundle (zyngui/: the module, its help;
+	// the module's library, the private copy of uniwidgets, next to them)
+	fprintf (f, "\n<" URI "> ui:ui <" URI "#zyngui> .\n"
+		    "\n<" URI "#zyngui>\n\ta zyngui:widget ;\n\tui:binary <" ZYNGUI_MODULE "> ;\n\tzyngui:apiVersion 1 ;\n"
+		    "\tzyngui:help <" ZYNGUI_HELP "> .\n");
 	// the presets (and their bank) are found through the manifest
 	// (lv2:appliesTo the plugin), their port values in presets.ttl
 	fprintf (f, "\n<" URI "#bank_factory>\n\ta pset:Bank ;\n\tlv2:appliesTo <" URI "> ;\n\trdfs:label \"Factory\" ;\n"

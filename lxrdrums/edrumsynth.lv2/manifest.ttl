@@ -3,11 +3,21 @@
 @prefix lv2: <http://lv2plug.in/ns/lv2core#> .
 @prefix pset: <http://lv2plug.in/ns/ext/presets#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix ui: <http://lv2plug.in/ns/extensions/ui#> .
+@prefix zyngui: <http://zynthian.org/ns/lv2/zyngui#> .
 
 <https://github.com/hjanetzek/mdt-lv2/edrumsynth>
 	a lv2:Plugin , lv2:InstrumentPlugin ;
 	lv2:binary <edrumsynth.so> ;
 	rdfs:seeAlso <edrumsynth.ttl> .
+
+<https://github.com/hjanetzek/mdt-lv2/edrumsynth> ui:ui <https://github.com/hjanetzek/mdt-lv2/edrumsynth#zyngui> .
+
+<https://github.com/hjanetzek/mdt-lv2/edrumsynth#zyngui>
+	a zyngui:widget ;
+	ui:binary <zynthian_widget_edrumsynth.py> ;
+	zyngui:apiVersion 1 ;
+	zyngui:help <zynthian_widget_edrumsynth.html> .
 
 <https://github.com/hjanetzek/mdt-lv2/edrumsynth#bank_factory>
 	a pset:Bank ;

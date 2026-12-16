@@ -35,6 +35,11 @@ lxrdrums/ (eDrumSynth)
   The LXR hardware (its electronic and industrial design) is not part of
   this repository and not licensed by it.
 
+  The bundle's zynthian widget (lxrdrums/zyngui/) runs on a copy of the
+  uniwidgets library's Tk runtime (https://github.com/hjanetzek/uniwidgets,
+  GPL-3.0-or-later): lxrdrums/third_party/uniwidgets/, with its LICENSE and
+  the pinned commit (PIN); installed in the bundle as edrumsynth_uw/.
+
 va/ (mTrio, mAnalog)
   The engines in va/engine/ come from MicroDexed-touch (GPL-3.0-only;
   va/engine/ORIGIN.md, va/engine/LICENSE).

@@ -17,3 +17,27 @@ lv2:displayPriority
 	rdfs:range xsd:nonNegativeInteger ;
 	rdfs:label "display priority" ;
 	rdfs:comment "Zynthian's display priority of a port or port group (higher first)." .
+
+# zynthian's widget vocabulary (zynthian-ui lv2/zyngui.lv2/zyngui.ttl), for a
+# plugin bundle that declares its zynthian widget (eDrumSynth's manifest)
+@prefix ui: <http://lv2plug.in/ns/extensions/ui#> .
+@prefix zyngui: <http://zynthian.org/ns/lv2/zyngui#> .
+
+zyngui:widget
+	a rdfs:Class , owl:Class ;
+	rdfs:subClassOf ui:UI ;
+	rdfs:label "Zynthian widget" ;
+	rdfs:comment "Python/Tk widget run inside zynthian-ui. ui:binary is the Python module." .
+
+zyngui:apiVersion
+	a rdf:Property , owl:DatatypeProperty ;
+	rdfs:domain zyngui:widget ;
+	rdfs:range xsd:integer ;
+	rdfs:label "API version" ;
+	rdfs:comment "Version of the zynthian_widget_base API the widget was written for." .
+
+zyngui:help
+	a rdf:Property , owl:ObjectProperty ;
+	rdfs:domain zyngui:widget ;
+	rdfs:label "help page" ;
+	rdfs:comment "Optional HTML help page for the widget, shown by the zynthian help screen." .

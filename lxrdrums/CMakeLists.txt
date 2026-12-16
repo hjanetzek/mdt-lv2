@@ -12,15 +12,23 @@
 # No architecture specific flags here: they come from the build (CFLAGS).
 
 cmake_minimum_required (VERSION 3.16)
-project (edrumsynth VERSION 0.4.0 LANGUAGES C)
+project (edrumsynth VERSION 0.4.1 LANGUAGES C)
 
 option (EDS_TESTS "build the tests (ctest)" ON)
+# arm64 release builds for zynthian (CI, tools/package.sh): a CPU for every
+# Raspberry Pi 4 and 5 (cortex-a72, as dmtry3's Eka plugins); empty: the
+# flags of the build (CFLAGS) decide, as for device and distribution builds
+set (EDRUMSYNTH_AARCH64_CPU "" CACHE STRING "aarch64 only: -mcpu for every target (e.g. cortex-a72); empty: none")
 
 set (CMAKE_C_STANDARD 17)
 set (CMAKE_C_EXTENSIONS ON)		# gnu17: the engine needs C17 or older
 set (CMAKE_C_STANDARD_REQUIRED ON)
 if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 	set (CMAKE_BUILD_TYPE Release)
+endif ()
+
+if (EDRUMSYNTH_AARCH64_CPU AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+	add_compile_options (-mcpu=${EDRUMSYNTH_AARCH64_CPU})
 endif ()
 
 find_path (LV2_INCLUDE_DIR lv2/core/lv2.h)
@@ -90,9 +98,31 @@ foreach (ttl manifest.ttl edrumsynth.ttl presets.ttl patterns.ttl)
 	configure_file (${BUNDLE}/${ttl} ${BUNDLE_DIR}/${ttl} COPYONLY)
 endforeach ()
 
+# the zynthian widget (zyngui/: declared in manifest.ttl) and its library:
+# the private copy of uniwidgets' Tk runtime (third_party/uniwidgets, at the
+# commit in its PIN) as the package edrumsynth_uw, its imports renamed
+# (tools/uw_private.cmake; why: zyngui/zynthian_widget_edrumsynth.py)
+set (ZYNGUI_FILES zynthian_widget_edrumsynth.py zynthian_widget_edrumsynth.html)
+foreach (f ${ZYNGUI_FILES})
+	configure_file (zyngui/${f} ${BUNDLE_DIR}/${f} COPYONLY)
+endforeach ()
+set (UW_SRC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/uniwidgets)
+set (UW_NAME edrumsynth_uw)
+file (GLOB_RECURSE UW_SOURCES CONFIGURE_DEPENDS ${UW_SRC}/uniwidgets/*.py)
+add_custom_command (OUTPUT ${BUNDLE_DIR}/${UW_NAME}/PIN
+	COMMAND ${CMAKE_COMMAND} -DSRC=${UW_SRC} -DOUT=${BUNDLE_DIR}/${UW_NAME} -DNAME=${UW_NAME}
+		-P ${CMAKE_CURRENT_SOURCE_DIR}/tools/uw_private.cmake
+	DEPENDS ${UW_SOURCES} ${UW_SRC}/PIN ${UW_SRC}/LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/tools/uw_private.cmake
+	COMMENT "${BUNDLE}/${UW_NAME}: uniwidgets' Tk runtime, private"
+	VERBATIM)
+add_custom_target (uw_private ALL DEPENDS ${BUNDLE_DIR}/${UW_NAME}/PIN)
+
 install (TARGETS edrumsynth LIBRARY DESTINATION lib/lv2/${BUNDLE})
 install (FILES ${BUNDLE}/manifest.ttl ${BUNDLE}/edrumsynth.ttl ${BUNDLE}/presets.ttl ${BUNDLE}/patterns.ttl
+	zyngui/zynthian_widget_edrumsynth.py zyngui/zynthian_widget_edrumsynth.html
 	DESTINATION lib/lv2/${BUNDLE})
+install (DIRECTORY ${BUNDLE_DIR}/${UW_NAME} DESTINATION lib/lv2/${BUNDLE}
+	PATTERN __pycache__ EXCLUDE)
 
 # ---- the TTL generator (desktop only) ----
 
@@ -300,6 +330,28 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 	endif ()
 	if (Python3_Interpreter_FOUND)
 		add_test (NAME rates COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/check_rates.py $<TARGET_FILE:rate_eval>)
+	endif ()
+
+	# the zynthian widget: the module imports the bundle's private uniwidgets
+	# (no system uniwidgets, no tkinter) and builds its declaration, prefers
+	# an installed uniwidgets whose API fits, fails cleanly without either;
+	# on the build tree's bundle and on an installed one (DESTDIR)
+	if (Python3_Interpreter_FOUND)
+		add_test (NAME widget COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/widget_test.py ${BUNDLE_DIR}
+			${UW_SRC} ${CMAKE_CURRENT_BINARY_DIR}/widget_test)
+		set (INSTALL_WORK ${CMAKE_CURRENT_BINARY_DIR}/install_test)
+		add_test (NAME install_bundle COMMAND ${CMAKE_COMMAND} -E env DESTDIR=${INSTALL_WORK}
+			${CMAKE_COMMAND} --install ${CMAKE_CURRENT_BINARY_DIR} --prefix /usr)
+		set_tests_properties (install_bundle PROPERTIES FIXTURES_SETUP installed_bundle)
+		add_test (NAME widget_installed COMMAND ${Python3_EXECUTABLE} -I ${TESTS}/widget_test.py
+			${INSTALL_WORK}/usr/lib/lv2/${BUNDLE} ${UW_SRC} ${CMAKE_CURRENT_BINARY_DIR}/widget_installed_test)
+		set_tests_properties (widget_installed PROPERTIES FIXTURES_REQUIRED installed_bundle)
+	endif ()
+	# the copy of uniwidgets is the pinned commit's (with a uniwidgets
+	# checkout: -DEDS_UNIWIDGETS_DIR=...; skipped without)
+	set (EDS_UNIWIDGETS_DIR "" CACHE PATH "a uniwidgets git checkout, to check third_party/uniwidgets against its PIN")
+	if (EDS_UNIWIDGETS_DIR)
+		add_test (NAME uniwidgets_pin COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tools/update_uniwidgets.sh --check ${EDS_UNIWIDGETS_DIR})
 	endif ()
 
 	add_executable (resampler_test tests/resampler_test.c src/resampler.c)
