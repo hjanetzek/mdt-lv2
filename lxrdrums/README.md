@@ -488,11 +488,11 @@ are downloaded (a vendor's kit pack, the factory SD card image: a `.zip`
 file or its unpacked folder) into one presets bundle per pack:
 
 ```
-tools/lxrpack2lv2.py [--out DIR] [--name NAME] [--per-pattern] [--list] [-v]
+tools/lxrpack2lv2.py [--out DIR] [--name NAME] [--project] [--list] [-v]
                      [--install HOST[:PATH] [--dry-run]] PACK...
 
 tools/lxrpack2lv2.py --list ~/Downloads/Hrtl_LXR-02_DLC.zip     # what's in it
-tools/lxrpack2lv2.py --out out --per-pattern ~/Downloads/*.zip ~/lxr/LXR_factory_SD_image_06.07
+tools/lxrpack2lv2.py --out out ~/Downloads/*.zip ~/lxr/LXR_factory_SD_image_06.07
 tools/lxrpack2lv2.py --out out --install root@zynthian.local ~/Downloads/Hrtl_LXR-02_DLC.zip
 tools/lxrpack2lv2.py --out out --install nura:/home/jeff/.local/share/zynthian/my-data/presets/lv2 PACK
 ```
@@ -504,13 +504,15 @@ tools/lxrpack2lv2.py --out out --install nura:/home/jeff/.local/share/zynthian/m
 - The bundle `DIR/eDrumSynth-<pack>.presets.lv2` (the pack's file or
   folder name, or `--name`) has a bank per project, named after it
   (`PRJ.NFO`, else the folder).
-- A project with patterns gives one preset that is the whole project as
-  state (as `lxr2preset.py`: the first pattern with steps starts, Host
-  mode, the project's tempo, the start kit). `--per-pattern` adds a
-  preset per pattern with steps holding only `seq_pattern` and, if the
-  project has it, the pattern's kit: **they act on the project loaded
-  last** (load the project preset first; then each switches the pattern,
-  at the end of the playing one).
+- A project with patterns gives a preset per pattern with steps, as the
+  LXR and MDT list them: "NN NAME" (the pattern's number and name; an
+  unnamed pattern, the LXR's default "LXR", is named after its kit). Each
+  is self-contained: its state is the whole project (as `lxr2preset.py`),
+  starting on that pattern (Host mode, the project's tempo, the kit it
+  starts with), so any of them loads the project. That makes each preset
+  as large as the project (up to about 350 KB of TTL with 64 kits).
+  `--project` gives one preset per project instead (starting on its first
+  pattern with steps).
 - A project without steps (a kit pack) gives a preset per kit (as
   `snd2lv2.py`; placeholder kits left out).
 - Zips are read as untrusted: only regular files with LXR file names, at
@@ -527,10 +529,11 @@ tools/lxrpack2lv2.py --out out --install nura:/home/jeff/.local/share/zynthian/m
   prints the commands.
 
 The real packs: the DLC pack (`Hrtl_LXR-02_DLC`: a project with 16 demo
-patterns and a kit project) gives 33 presets in 2 banks with
-`--per-pattern` (0.9 MB), the UNTZ kits pack 17 presets in 1 bank (0.6 MB),
-the factory SD card image 113 presets in 6 banks (3.5 MB: 62 kits and five
-projects with 4-16 patterns each). Pack bundles aren't shipped (third
+patterns and a kit project) gives 32 presets in 2 banks (5.8 MB), the UNTZ
+kits pack 16 presets in 1 bank (5.5 MB), the factory SD card image 108
+presets in 6 banks (15.7 MB: 62 kits and five projects with 4-16 patterns
+each, 46 pattern presets); with `--project` 17, 1 and 67 presets (0.6,
+0.35, 2.6 MB). Pack bundles aren't shipped (third
 party content).
 
 ## Audio

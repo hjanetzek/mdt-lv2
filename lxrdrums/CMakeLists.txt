@@ -293,7 +293,7 @@ if (EDS_TESTS AND NOT CMAKE_CROSSCOMPILING)
 			add_dependencies (factory_test edrumsynth)
 			add_test (NAME factory_patterns COMMAND factory_test ${BUNDLE_DIR})
 			# a converted pack's project preset (tests/pack_test.py)
-			add_test (NAME lilv_pack COMMAND lilv_preset ${BUNDLE_DIR} ${PACK_WORK}/eDrumSynth-PackA.presets.lv2/02_myproj.ttl
+			add_test (NAME lilv_pack COMMAND lilv_preset ${BUNDLE_DIR} ${PACK_WORK}/eDrumSynth-PackA.presets.lv2/02_01_beat.ttl
 				${PACK_WORK}/pack.chunk)
 			set_tests_properties (lilv_pack PROPERTIES FIXTURES_REQUIRED converted_pack)
 			# the converter test loads a snapshot's embedded state with it

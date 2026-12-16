@@ -762,9 +762,12 @@ bank per project (README "Converting downloaded LXR packs"). Notes:
   members skipped and reported), so the converters read plain folders.
 - A project "with patterns" is one with at least one step; the factory
   image's PROJ00 ("HrtlKits") and the DLC kit project have none and become
-  kit presets. Pattern presets (`--per-pattern`) are port-only (no state):
-  they switch the pattern of the project loaded last; a pattern whose kit
-  isn't in the project sets only `seq_pattern`.
+  kit presets. Since 2026-12-16 a project gives a self-contained preset per
+  pattern with steps (the whole project as state, starting on that pattern;
+  "NN NAME", unnamed patterns named after their kit), as the LXR and MDT
+  list them; `--project` keeps one preset per project. (Before: one
+  project preset plus optional port-only `--per-pattern` presets acting on
+  the project loaded last, which showed a single entry per project.)
 - Real packs (read only, output in scratch): DLC 33 presets / 2 banks
   (0.9 MB, zip = folder byte for byte), UNTZ 17 / 1 (0.6 MB), factory 113
   / 6 (3.5 MB); 48 + 1 placeholder kits left out; kit values out of range

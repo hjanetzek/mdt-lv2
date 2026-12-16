@@ -11,10 +11,10 @@ data):
   "._" files, .DS_Store, a TMP folder, a picture): a project with patterns
   (nested two folders deep) and a kits-only project (with placeholder kits);
   the zip gives the same bundle as the folder;
-- the project preset: its state is the project chunk lxr2preset.py writes
-  (edsbundle.ProjectChunk), its ports the start kit and the panel; the
-  pattern presets (--per-pattern): seq_pattern and the pattern's kit, no
-  state; the kits-only project: a preset per kit as snd2lv2.py maps it,
+- a preset per pattern with steps (default): its state is the project chunk
+  lxr2preset.py writes (edsbundle.ProjectChunk) starting on that pattern,
+  its ports the kit it starts with and the panel; --project: one project preset
+  instead; the kits-only project: a preset per kit as snd2lv2.py maps it,
   placeholders left out;
 - a malicious zip: members with "..", absolute paths, a drive letter, a
   symlink, an oversized file and a lying size header are skipped and
@@ -23,7 +23,7 @@ data):
 - --list writes nothing; --install --dry-run (the command, never run);
   bad hosts refused.
 WORKDIR keeps the folder pack's bundle (eDrumSynth-PackA.presets.lv2) and
-pack.chunk, the project preset's chunk (02_myproj.ttl), for ctest's
+pack.chunk, the first pattern preset's chunk (02_01_beat.ttl), for ctest's
 sord_validate_pack and lilv_pack.
 """
 import base64
@@ -149,36 +149,24 @@ class PackTest(unittest.TestCase):
     def project_dir(self):
         return os.path.join(self.pack, "Projects", "Demo", "MYPROJ")
 
-    def check_bundle(self, bundle, per_pattern):
+    def check_bundle(self, bundle, project_only):
         presets, banks = presets_of(bundle)
         self.assertEqual(sorted(banks.values()), ["KitPack", "MyProj"])
         bank_of = {label: uri for uri, label in banks.items()}
-        # the project preset: as lxr2preset.py (edsbundle) builds it
         pc = edsbundle.ProjectChunk(PORTS, self.project_dir(), lambda t: None)
-        name, values, chunk, bank = presets["MyProj"]
-        self.assertEqual(bank, bank_of["MyProj"])
-        self.assertEqual(chunk, pc.chunk(1, 0, False))       # pattern 1: the first with steps
-        expected = edsbundle.port_values(PORTS, pc, 1, 0, False, lambda t: None)
-        for sym in edsbundle.project_order(PORTS):
-            self.assertEqual(values[sym], round(expected[sym], 1), sym)
-        self.assertEqual(values["seq_pattern"], 1)
-        self.assertEqual(values["seq_mode"], 1)
-        self.assertEqual(values["seq_tempo"], 128)
-        # pattern presets: port values only
-        pattern_presets = {k: v for k, v in presets.items() if k.startswith("MyProj: Pattern")}
-        if per_pattern:
-            self.assertEqual(sorted(pattern_presets), ["MyProj: Pattern 01 BEAT", "MyProj: Pattern 02 FILL"])
-            _, v1, c1, b1 = pattern_presets["MyProj: Pattern 01 BEAT"]
-            self.assertIsNone(c1)
-            self.assertEqual(b1, bank_of["MyProj"])
-            self.assertEqual(v1["seq_pattern"], 1)
-            kit1 = snd2lv2.kit_values(PORTS, pc.kits[1][1], pc.kits[1][2], lambda t: None)
-            for sym, val in kit1.items():
-                self.assertEqual(v1[sym], round(val, 1), sym)
-            _, v2, c2, _ = pattern_presets["MyProj: Pattern 02 FILL"]
-            self.assertEqual(v2, {"seq_pattern": 2})             # its kit (7) isn't in the project
-        else:
-            self.assertEqual(pattern_presets, {})
+        project = {k: v for k, v in presets.items() if v[3] == bank_of["MyProj"]}
+        # each preset: the whole project as lxr2preset.py (edsbundle) builds it, starting on its pattern
+        expect = {"MyProj": 1} if project_only else {"01 BEAT": 1, "02 FILL": 2}
+        self.assertEqual(sorted(project), sorted(expect))
+        for label, nr in expect.items():
+            name, values, chunk, bank = project[label]
+            self.assertEqual(chunk, pc.chunk(nr, 0, False), label)
+            expected = edsbundle.port_values(PORTS, pc, nr, 0, False, lambda t: None)
+            for sym in edsbundle.project_order(PORTS):
+                self.assertEqual(values[sym], round(expected[sym], 1), sym)
+            self.assertEqual(values["seq_pattern"], nr)
+            self.assertEqual(values["seq_mode"], 1)
+            self.assertEqual(values["seq_tempo"], 128)
         # the kits-only project: snd2lv2's mapping, no placeholders
         kit_presets = {k: v for k, v in presets.items() if v[3] == bank_of["KitPack"]}
         self.assertEqual(sorted(kit_presets), ["00 BOOM", "01 CLAP"])
@@ -191,19 +179,19 @@ class PackTest(unittest.TestCase):
             self.assertEqual(values, {s: round(v, 1) for s, v in exp.items()})
         # nothing of TMP, __MACOSX
         self.assertFalse([k for k in presets if "TMP" in k])
-        self.assertEqual(len(presets), 3 + (2 if per_pattern else 0))
+        self.assertEqual(len(presets), 3 if project_only else 4)
         return presets
 
     def test_folder_and_zip(self):
-        (r,), out, err = run_tool("--out", self.out, "--per-pattern", self.pack)
+        (r,), out, err = run_tool("--out", self.out, self.pack)
         bundle = os.path.join(self.out, "eDrumSynth-PackA.presets.lv2")
         self.assertEqual(r[1], bundle)
-        self.check_bundle(bundle, True)
+        self.check_bundle(bundle, False)
         # the zip (as a download: the folder inside it) gives the same bundle
         z = zip_folder(self.pack, os.path.join(self.tmp, "PackA.zip"))
         zout = os.path.join(self.tmp, "zout")
         os.makedirs(zout)
-        run_tool("--out", zout, "--per-pattern", z)
+        run_tool("--out", zout, z)
         zb = os.path.join(zout, "eDrumSynth-PackA.presets.lv2")
         self.assertEqual(sorted(os.listdir(zb)), sorted(os.listdir(bundle)))
         for f in os.listdir(bundle):
@@ -215,14 +203,14 @@ class PackTest(unittest.TestCase):
             shutil.rmtree(dest, ignore_errors=True)
             shutil.copytree(bundle, dest)
             presets, _ = presets_of(bundle)
-            name, _, chunk, _ = presets["MyProj"]
-            self.assertEqual(name, "02_myproj.ttl")     # bank 2: Kits sorts first
+            name, _, chunk, _ = presets["01 BEAT"]
+            self.assertEqual(name, "02_01_beat.ttl")    # bank 2: Kits sorts first
             with open(os.path.join(WORKDIR, "pack.chunk"), "wb") as f:
                 f.write(chunk)
 
-    def test_without_per_pattern_and_verbose(self):
-        _, out, err = run_tool("--out", self.out, "-v", self.pack)
-        self.check_bundle(os.path.join(self.out, "eDrumSynth-PackA.presets.lv2"), False)
+    def test_project_and_verbose(self):
+        _, out, err = run_tool("--out", self.out, "--project", "-v", self.pack)
+        self.check_bundle(os.path.join(self.out, "eDrumSynth-PackA.presets.lv2"), True)
         for reason in ("macOS copy", "TMP folder", "hidden", "not an LXR file", "placeholder kit"):
             self.assertIn("(%s)" % reason, err)
 
@@ -237,10 +225,10 @@ class PackTest(unittest.TestCase):
             run_tool("--name", "x", self.pack, z)
 
     def test_list(self):
-        _, out, _ = run_tool("--out", self.out, "--list", "--per-pattern", self.pack)
+        _, out, _ = run_tool("--out", self.out, "--list", self.pack)
         self.assertEqual(os.listdir(self.out), [])
         self.assertIn("MyProj", out)
-        self.assertIn("2 patterns with steps: 1 project preset + 2 pattern presets", out)
+        self.assertIn("2 patterns with steps: 2 pattern presets", out)
         self.assertIn("no steps: 2 kit presets", out)
 
     def test_malicious_zip(self):
