@@ -1,0 +1,114 @@
+# eDrumSynth - build the LV2 bundle for x86_64 and arm64 (zynthian), on every change to it.
+# Layout after dmtry3's zynthian-eka .github/workflows/build.yml (GPL-3.0).
+#
+# - Each push / pull request touching eDrumSynth (lxrdrums/, common/, the packaging): build on native runners
+#   (no cross-compiling: the tests run the plugin), inside Debian trixie (the zynthian OS base: same glibc,
+#   gcc 14 and libraries as the device), with tools/package.sh (configure Release, build, ctest, install,
+#   archive) and tools/check-bundles.py (lilv). The archives edrumsynth-lv2-<arch>.tar.gz are kept as
+#   workflow artifacts.
+# - Push to the default branch: the archives are published in the rolling "latest" prerelease.
+# - Push of an eDrumSynth tag (edrumsynth-vX.Y.Z; va/ gets its own tags): the archives are published in a
+#   release with that name. The zynthian package catalog (zynthian-packages) installs the release set in
+#   package/Plugins/eDrumSynth (see PACKAGING.md).
+#
+# arm64 builds use -mcpu=cortex-a72 (EDRUMSYNTH_AARCH64_CPU), so the same binary runs on Raspberry Pi 4 and
+# Pi 5. arm64 runners (ubuntu-24.04-arm) are free for public repositories.
+
+name: build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["edrumsynth-v*"]       # path filters don't apply to tags
+    paths:
+      - "lxrdrums/**"
+      - "common/**"
+      - "tools/package.sh"
+      - "tools/check-bundles.py"
+      - "package/**"
+      - "LICENSE"
+      - "NOTICE"
+      - ".github/workflows/build.yml"
+  pull_request:
+    paths:
+      - "lxrdrums/**"
+      - "common/**"
+      - "tools/package.sh"
+      - "tools/check-bundles.py"
+      - "package/**"
+      - "LICENSE"
+      - "NOTICE"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    env:
+      EDRUMSYNTH_AARCH64_CPU: cortex-a72
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends build-essential cmake ninja-build pkg-config \
+            ca-certificates python3 lv2-dev liblilv-dev lilv-utils sordi
+      - uses: actions/checkout@v7
+      - name: The tag matches the plugin version and package/
+        if: github.ref_type == 'tag'
+        run: |
+          v="$(sed -n 's/^project (edrumsynth VERSION \([0-9.]*\).*/\1/p' lxrdrums/CMakeLists.txt)"
+          test "$GITHUB_REF_NAME" = "edrumsynth-v$v" || { echo "tag $GITHUB_REF_NAME isn't eDrumSynth's version edrumsynth-v$v (lxrdrums/CMakeLists.txt)"; exit 1; }
+          bad="$(grep -L "^VERSION=\"$GITHUB_REF_NAME\"$" package/Plugins/*/*.sh)"
+          test -z "$bad" || { echo "VERSION is not $GITHUB_REF_NAME in (run tools/package_version.py $v):"; echo "$bad"; exit 1; }
+      - name: Build, test and package
+        run: tools/package.sh
+      - name: Check the relocated bundle, its widget, presets and the archive (lilv)
+        run: python3 tools/check-bundles.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: edrumsynth-lv2-${{ matrix.arch }}
+          path: dist/*.tar.gz
+          retention-days: 30
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && (github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - name: Publish
+        run: |
+          ls -l ./*.tar.gz
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "eDrumSynth ${GITHUB_REF_NAME#edrumsynth-v}" \
+              --notes "eDrumSynth ${GITHUB_REF_NAME#edrumsynth-v}: lxrdrums/README.md (Changes). Unpack into the LV2 path: tar -xzf <file> -C /zynthian/zynthian-plugins/lv2" \
+              ./*.tar.gz \
+              || gh release upload "$GITHUB_REF_NAME" --clobber ./*.tar.gz
+          else
+            # Rolling prerelease with the last build of the default branch
+            gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+            gh release create latest --prerelease --target "$GITHUB_SHA" --title "Latest build" \
+              --notes "Last build of ${GITHUB_SHA::7} ($(date -u +%F)). Unpack into the LV2 path: tar -xzf <file> -C /zynthian/zynthian-plugins/lv2" \
+              ./*.tar.gz
+          fi
