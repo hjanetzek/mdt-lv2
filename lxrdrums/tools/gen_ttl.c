@@ -65,7 +65,7 @@
 #define ZYNGUI_MODULE	"zynthian_widget_edrumsynth.py"	// lxrdrums/zyngui/
 #define ZYNGUI_HELP	"zynthian_widget_edrumsynth.html"
 #define MINOR_VERSION	5
-#define MICRO_VERSION	1
+#define MICRO_VERSION	2
 
 #define MAX_PORTS	400
 #define MAX_GROUPS	96

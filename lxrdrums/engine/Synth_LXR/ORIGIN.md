@@ -161,6 +161,12 @@ measurements per voice and feature: `lxrdrums/PLAN.md` §17,
   unchanged at 44.1 kHz).
 - `src/lxr_sequencer.c`: the clock's ticks per engine block from the rate.
 
+Sound change (not in the LXR firmware): `FX/Distortion.c`'s RAT feedback
+(FX P2) is limited to feedback x op-amp gain <= 24, half the loop gain at
+which the RAT becomes a free running oscillator (~48 with the tone open):
+stock, drive 64 with feedback 8 of 127 already drones at 0.6-1.4 kHz,
+-4 dBFS, until the parameters change (marked `LV2:`).
+
 Not scaled (inaudible or not rate dependent in effect): the parameter
 smoothers' per-sample coefficients (fader, mixer page, drive: a few ms),
 the dither's noise shaping, the oscillators' band-limited table choice

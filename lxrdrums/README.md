@@ -879,6 +879,18 @@ line (the generated TTL and `src/ports.h` too). The TTL has `doap:license
 made here and are GPL-3.0-only as the plugin; no third-party kits or
 projects are shipped (the converters turn your own into presets).
 
+## Changes in 0.5.2
+
+- The FX bus' RAT distortion can't drone any more: its feedback (FX P2) is
+  limited to half the loop gain at which it becomes a free running
+  oscillator. Stock (and on the LXR firmware), feedback x op-amp gain
+  above about 48 (the gain is 1 + 2304 x drive; e.g. drive 64 with feedback 8 of 127,
+  or the factory SD card's "Hrtlevel" kit Napalm: drive 127, feedback 104)
+  made it a 0.6-1.4 kHz tone at about -4 dBFS that never stopped until the
+  parameters changed. Full feedback still colours the sound. Kits with RAT
+  feedback sound different. render_test checks that the RAT goes silent
+  after a hit for such settings. (Behaviour on a real LXR: still to check.)
+
 ## Changes in 0.5.1
 
 - Zynthian's controller pages come in the order of the zynthian widget, a

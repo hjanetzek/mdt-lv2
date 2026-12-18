@@ -433,6 +433,14 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 		const double coff = dist_toneCoff(dist);	//LV2: rate
 #endif
 		const double gain = 1 + dist->drive*2304;
+		//LV2: the feedback (P2) is limited so that it can't make the RAT a free
+		//running oscillator: the loop (feedback x 0.125, the op-amp gain, the
+		//diode's small signal slope ~4.5, the band pass) oscillates (a 0.6-1.4 kHz
+		//tone at -4 dBFS that never stops) from feedback x gain ~ 48 (tone open;
+		//~93 closed), e.g. drive 64 with feedback 8 of 127; on the stock LXR any
+		//drive above ~8 with enough feedback does. Here feedback x gain is at most
+		//24 (half the worst case): full feedback still colours, never oscillates.
+		const double feedback = dist->p1 * 0.125 * (gain > 24. ? 24. / gain : 1.);
 
 		if(channels==2)
 		{
@@ -450,8 +458,8 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 				//dist->hp1_state[0] += 0.64116641920131193922 * ( dist->p2 * 0.125 - dist->hp1_state[0]);
 				//dist->hp1_state[1] += 0.64116641920131193922 * ( dist->p2 * 0.125 - dist->hp1_state[1]);
 
-				signal1 += dist->lastOut[0] * dist->p1 * 0.125;
-				signal2 += dist->lastOut[1] * dist->p1 * 0.125;
+				signal1 += dist->lastOut[0] * feedback;
+				signal2 += dist->lastOut[1] * feedback;
 
 				//guitar levels are normally in mv range!
 				//seems like generally we think of a 100-300mv signal in designing distortions etc, but a big E chord can get near 1V!
@@ -588,7 +596,7 @@ LXR_FX_FLASH void Distortion_process(MasterDistortion *dist, int16_t *fxBuffer, 
 				const uint8_t idx1 = i*2;
 				double signal1 = ( (fxBuffer[idx1])  ) / 32768.f;
 
-				signal1 += dist->lastOut[0] * dist->p1 * 0.125;
+				signal1 += dist->lastOut[0] * feedback;
 
 				dist->hp1_state[0] += dist_ratHp1 * (signal1 - dist->hp1_state[0]);	//LV2: rate
 				signal1 = signal1 - dist->hp1_state[0];

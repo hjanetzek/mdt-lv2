@@ -1259,6 +1259,41 @@ static void checkRates (void)
 	release (bd48);
 }
 
+// ---- the RAT distortion's feedback ----
+
+// the FX bus' RAT with feedback (FX P2) can't drone: the bass drum through it
+// (drive, feedback, tone and level settings that make the stock LXR's RAT a
+// free running oscillator) is silent again a second after the hit has decayed
+static void checkRatFeedback (void)
+{
+	static const Note notes[] = { { 441, 36, 127, 9 } };
+	static const int settings[][4] = { { 127, 127, 127, 127 }, { 64, 8, 127, 127 }, { 64, 127, 0, 127 },
+					   { 16, 64, 127, 127 }, { 127, 30, 64, 100 } };	// drive feedback tone level
+	for (unsigned k = 0; k < NELEM (settings); k++)
+	{
+		const Control controls[] = {
+			{ "bd_mix_out", 6 },	 { "bd_ampeg_decay", 30 }, { "fx_type", 1 },		     { "fx_dist_type", 2 },
+			{ "fx_dry_wet", 100 }, { "fx_p1", settings[k][0] }, { "fx_p2", settings[k][1] },
+			{ "fx_p3", settings[k][2] }, { "fx_p4", settings[k][3] },
+		};
+		const Scenario sc = { notes, 1, NULL, 0, controls, NELEM (controls), NULL, 0, 4.0, 0, NULL, NULL };
+		Output *o = render (&sc, 44100, 256);
+		const double hit = rms (o, 441, 441 + 4410), tail = rms (o, 3 * 44100, 4 * 44100);
+		CHECK (hit > 1e-3 && tail < 1e-4, "RAT drive %d feedback %d tone %d level %d: the hit %.5f, 3-4 s %.5f (a drone)",
+		       settings[k][0], settings[k][1], settings[k][2], settings[k][3], hit, tail);
+		if (th_verbose)
+		{
+			printf ("RAT drive %d feedback %d tone %d level %d: hit rms %.5f, 3-4 s %.7f\n", settings[k][0],
+				settings[k][1], settings[k][2], settings[k][3], hit, tail);
+		}
+		release (o);
+	}
+	if (!th_failures)
+	{
+		printf ("RAT feedback: no drone (drive x feedback up to 127 x 127)\n");
+	}
+}
+
 int main (int argc, char **argv)
 {
 	const char *converter = NULL, *work = NULL;
@@ -1297,6 +1332,7 @@ int main (int argc, char **argv)
 		checkMidiModes ();
 		checkTuningFold ();
 		checkLxrCc ();
+		checkRatFeedback ();
 	}
 
 	printf ("%s\n", th_failures ? "FAILED" : converter ? "all preset checks passed" : "all render checks passed");
