@@ -44,6 +44,9 @@ Status (2026-11-28):
   codec, the same in the Python converters): a converted 64-pattern
   project 5 KB instead of 256 KB, packs an eighth of their size or less
   (`lxrdrums/PLAN.md` §19).
+  0.5.1: zynthian's controller pages in the zynthian widget's order, a page
+  per encoder group (priorities generated from the widget's layout,
+  `lxrdrums/tools/page_order.py`; `lxrdrums/PLAN.md` §20).
 - `va/`: **mTrio** and **mAnalog** (MDT's Trio and Analog synths, §4.1).
   Done: desktop build and tests (bit exact against MDT at 44.1 kHz, engine
   at the host rate, no resampler), presets, draft APKBUILD (`mdt-va-lv2`).

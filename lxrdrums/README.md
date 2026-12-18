@@ -139,30 +139,99 @@ Port 0 is the MIDI input, 1 and 2 the outputs (`pg:mainOutput`), 3..308 the
 engine's menu pages for every engine, the FX bus and the master
 parameters. One `pg:group` per voice sub page (and per engine family);
 Zynthian orders groups and controls by `lv2:displayPriority` and shows 4
-controls per page ("Bass Drum LFO 1", "Bass Drum LFO 2"):
+controls per page ("Bass Drum LFO 1", "Bass Drum LFO 2"). The pages come
+in the order of [the zynthian widget](#the-zynthian-widget), a page per
+encoder group of the widget (its four knobs), in the order the group's
+controls are drawn ([below](#page-order-the-widgets-order)):
 
-| Group (per voice) | Controls | Pages |
+| Group (per voice), in page order | Controls | Pages |
 |---|---|---|
-| *Voice* Mix: **engine**, volume, pan, sample rate, drive, audio out | 6 | 2 |
+| *Voice* Mix: **engine**, volume, pan, drive | 4 | 1 |
 | *Voice* Osc: coarse, fine, waveform, pulse width | 4 | 1 |
-| *Voice* Amp EG: attack, decay, slope (hi-hat: decay closed, decay open) | 3 (4) | 1 |
+| *Voice* Amp EG: attack, decay, slope (hi-hat: attack, decay closed, decay open, slope) | 3 (4) | 1 |
 | *Voice* Filter: cutoff, resonance, type, drive | 4 | 1 |
 | *Voice* Transient: waveform, volume, frequency | 3 | 1 |
 | *Voice* Mod EG (Drum/Snare): mod EG decay, slope, pitch mod | 3 | 1 |
 | *Voice* FM (Drum): amount, freq, wave, mode | 4 | 1 |
 | *Voice* Noise (Snare): noise freq, noise mix, repeat | 3 | 1 |
-| *Voice* Mod Osc (Cym/HH): freq 1/2, gain 1/2, wave 1/2, repeat (cymbal only) | 7 | 2 |
+| *Voice* Mod Osc (Cym/HH): freq 1, gain 1, freq 2, gain 2; wave 1, wave 2, repeat (cymbal only) | 7 | 2 |
+| *Voice* LFO: frequency, amount, waveform, clock sync; retrigger, offset, destination voice and parameter | 8 | 2 |
 | *Voice* Velocity: destination, amount, volume mod | 3 | 1 |
-| *Voice* LFO: frequency, clock sync, amount, waveform, retrigger, offset, destination voice and parameter | 8 | 2 |
-| FX Bus: type, dry/wet, audio out, distortion type, FX param 1-4, compressor ratio, ring mod waveform, delay mode | 11 | 3 |
-| Master: DJ filter, DJ resonance, limiter, sample rate (all voices), MIDI mode, LXR CC | 6 | 2 |
+| *Voice* Rate / Out: sample rate, audio out (the Mix sub page's, since 0.5.1 a group of their own) | 2 | 1 |
+| FX Bus: type, dry/wet, FX param 1-4, distortion type, delay mode; audio out, compressor ratio, ring mod waveform | 11 | 3 |
+| Master: DJ filter, DJ resonance, sample rate (all voices), limiter; MIDI mode, LXR CC | 6 | 2 |
 
 The voices in track order (bass drum, tom 1, tom 2, snare, cymbal, hi-hat),
-each 14 pages, then FX Bus and Master: 68 groups, 89 pages. Then the
-sequencer's panel (0.3.0, ports 309..424 (418-424 since 0.3.2)): 9 input groups (Seq Transport,
-Pattern, Select, Step, Step Locks, Track, Mutes, Step Buttons, Actions: 54
-controls, 15 pages) and 4 output groups (55 monitors). The list:
-`build/gen_ttl --pages`; the panel: [SEQUENCER_PLAN.md §9](SEQUENCER_PLAN.md).
+each 14 pages, then FX Bus and Master: 74 groups, 89 pages. Then the
+sequencer's panel (0.3.0, ports 309..424 (418-424 since 0.3.2)): 10 input
+groups (54 controls, 16 pages) and 4 output groups (55 monitors):
+
+| Group (sequencer), in page order | Controls | Pages |
+|---|---|---|
+| Seq Transport: mode, play, edit page, edit step | 4 | 1 |
+| Seq Step: velocity, note, probability, flam; shift | 5 | 2 |
+| Seq Step Locks: lock 1, lock 2, lock 1 value, lock 2 value | 4 | 1 |
+| Seq Track: edit track, length, Euclid steps, Euclid rotation | 4 | 1 |
+| Seq Mutes: bd, t1, t2, sd; cy, hhc, hho | 7 | 2 |
+| Seq Pattern: edit pattern, pattern (to play) | 2 | 1 |
+| Seq Kit / Song: kit, song, kit autoload, song mode | 4 | 1 |
+| Seq Groove: shuffle, tempo | 2 | 1 |
+| Seq Step Buttons: step 1-16 | 16 | 4 |
+| Seq Actions: clear track, Euclid, copy pattern, paste pattern; clear pattern, store kit | 6 | 2 |
+
+105 pages in all. The list: `build/gen_ttl --order tools/page_order.txt
+--pages`, every page with its controls: `ctest --test-dir build -R pages
+-V`; the panel's ports: [SEQUENCER_PLAN.md §9](SEQUENCER_PLAN.md).
+
+### Page order: the widget's order
+
+Zynthian (zynthian-ui: `zyngine/zynthian_engine_jalv.py`
+`get_lv2_controllers_dict`, `zyngine/zynthian_engine.py`
+`generate_ctrl_screens`) gives each control the priority port + 1000000 ×
+group (`lv2:displayPriority` of the port and of its `pg:group`, the group's
+when above 0), sorts all controls by it, highest first, takes the groups
+in the order their first control comes and cuts each group into pages of
+4 ("Name" with up to 4 controls, else "Name 1", "Name 2", ...). So the
+groups' priorities give the pages' order, the ports' the order in a page.
+
+The priorities are generated from the widget, so the two can't drift:
+
+- `tools/page_order.py` builds the widget's declaration headless
+  (uniwidgets' runtime from `third_party/uniwidgets`, no tkinter) on the
+  port map's controls and walks what it draws: voice by voice (BD, TOM 1,
+  TOM 2, SNARE, CYMBAL, HI-HAT) the SOUND tab (MIX, OSC, AMP EG, FILTER),
+  then the MOD tab (TRANSIENT, MOD EG, FM, NOISE, MOD OSC, MOD WAVE, LFO:
+  the sections follow the voice's engine, so the tab is built with each
+  engine and merged), then FX (FX, FX 2, MASTER), then SEQ (the transport
+  row; STEP, TRACK, PATTERN); in a view top-left to bottom-right: the
+  encoder groups, the controls outside sections, the buttons' triggers
+  (the header's MIDI mode and LXR CC are on every view and left out). It
+  writes `tools/page_order.txt` (committed).
+- `tools/gen_ttl.c --order tools/page_order.txt`: a group comes where its
+  first control is in that order; groups the widget doesn't show
+  (Velocity, Rate / Out, the step buttons, the actions) after the shown
+  ones of their voice (of FX / master, of the sequencer); in a group the
+  widget's controls in its order, then its buttons, then the rest (LFO 2,
+  FX Bus 3, Master 2). Group priorities count down from the first page's
+  group, port priorities from 100 in each group; the port map
+  (`tools/edrumsynth_ports.json`) has them too (`priority`, `groups`).
+- The `regenerate` target runs both. The `pages` test checks that
+  `tools/page_order.txt` is the widget's order, computes zynthian's pages
+  from the port map (and from the bundle through lilv as zynthian reads it,
+  where lilv's Python bindings are installed), and checks that the
+  widget's controls come in the pages in its order and that every encoder
+  group of every view (each voice, tab and engine, the SEQ sub pages) is
+  one page: the page's controls that view shows are the group's, in its
+  order (a page may also hold a control the view hides for its engine:
+  the cymbal's repeat on the Mod Osc 2 page with the hi-hat engine).
+- So a change of the widget's layout changes the pages (after
+  `regenerate`); a group the widget splits differently from the pages
+  (more than 4 controls, or two sections in one port group) fails the
+  test.
+
+Port indices and symbols don't change with the order (only priorities and
+groups: page names and order; MIDI learn, presets and snapshots go by
+symbol).
 
 ### Engines per voice
 
@@ -225,7 +294,9 @@ so the two tracks still choke each other.
 - `tools/edrumsynth_ports.json` (generated with the TTL) is the port map for
   tools: per control its symbol, index, engine parameter, slot, engines,
   range and value conversion (port value = engine value - offset), the
-  engine selectors, the MIDI mode port and the LXR CC port.
+  engine selectors, the MIDI mode port and the LXR CC port; each port's
+  `priority` and the groups (`groups`: in page order, with their
+  priorities).
 
 ## Presets and kits
 
@@ -434,7 +505,7 @@ songs end or loop. Plan and notes: [SEQUENCER_PLAN.md](SEQUENCER_PLAN.md)
   late at 44.1 kHz, 0-1.33 ms at 48 kHz), measured where the block is heard
   (at rates through the resampler its delay compensated); bit exact
   against the engine's sequencer at 44.1 kHz.
-- **Panel** (the Seq groups, 15 Zynthian pages; outputs for a widget): the
+- **Panel** (the Seq groups, 16 Zynthian pages; outputs for a widget): the
   pattern to play, song mode and song, kit autoload; the edited pattern,
   track, page and step; 16 step buttons; the step's velocity, note,
   probability, flam, shift and two locks; the track's length and the
@@ -621,11 +692,14 @@ Tests (`ctest`; the validators are skipped when not installed):
 - `ttl_regenerate`: `edrumsynth.lv2/*.ttl`, `src/ports.h` and
   `tools/edrumsynth_ports.json` as committed equal the generator's output. They are generated by `tools/gen_ttl.c`
   (linked with the engine) and committed, because cross builds can't run
-  it; after a change to the generator or the engine's tables run
-  `cmake --build build --target regenerate`.
+  it; after a change to the generator, the engine's tables or the
+  widget's layout run `cmake --build build --target regenerate` (with
+  Python 3 it also rewrites `tools/page_order.txt` from the widget).
 - `factory_regenerate` (with Python 3): `edrumsynth.lv2/patterns.ttl` and
   `tools/factory_patterns.manifest.ttl` as committed equal
   `tools/make_factory.py`'s output.
+- `pages` (with Python 3): Zynthian's controller pages in the widget's
+  order: [Page order](#page-order-the-widgets-order).
 - `symbols_frozen`: every symbol in `tests/symbols.txt` still exists.
 - `sord_validate`, `lv2_validate`: the bundle against the LV2 specs (with
   `../common/zynthian-schema.ttl`).
@@ -804,6 +878,35 @@ line (the generated TTL and `src/ports.h` too). The TTL has `doap:license
 `doap:description` above. The factory presets (kits and pattern presets) are
 made here and are GPL-3.0-only as the plugin; no third-party kits or
 projects are shipped (the converters turn your own into presets).
+
+## Changes in 0.5.1
+
+- Zynthian's controller pages come in the order of the zynthian widget, a
+  page per encoder group of the widget, its controls in the widget's order
+  (so zynthian's knobs and pages line up with what the widget shows and
+  highlights): voice by voice Mix, Osc, Amp EG, Filter, Transient, Mod EG,
+  FM, Noise, Mod Osc (2 pages: MOD OSC, MOD WAVE), LFO, then Velocity and
+  Rate / Out; FX Bus, Master; the sequencer. `lv2:displayPriority` is
+  generated from the widget's layout (`tools/page_order.py` ->
+  `tools/page_order.txt` -> `tools/gen_ttl.c --order`); the `pages` test
+  checks it: [Page order](#page-order-the-widgets-order).
+- Groups: the voices' sample rate and audio out (the widget doesn't show
+  them) moved from Mix into a group of their own, *Voice* Rate / Out, at
+  the voice's end (Mix is now the widget's MIX: engine, volume, pan,
+  drive). The sequencer's input groups as the widget's SEQ page: Seq
+  Transport (mode, play, edit page, edit step), Seq Step, Seq Step Locks,
+  Seq Track (edit track, length, Euclid steps and rotation), Seq Mutes,
+  Seq Pattern (edit pattern, pattern), Seq Kit / Song (kit, song, kit
+  autoload, song mode; new), Seq Groove (shuffle, tempo; new), Seq Step
+  Buttons, Seq Actions (the triggers); Seq Select is gone. 105 pages
+  (104).
+- Port indices, symbols, ranges, labels and which ports are saved are
+  unchanged (presets, snapshots and MIDI learn keep working); only the
+  page names and order change. A snapshot that remembers a controller
+  page by its position may open another page.
+- The port map (`tools/edrumsynth_ports.json`) has each port's priority
+  and the groups.
+- No change to the DSP or the state.
 
 ## Changes in 0.5.0
 

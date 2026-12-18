@@ -184,6 +184,17 @@ outputs in 4 output groups (`pg:OutputGroup`; jalv's `monitors`). Symbols
 are frozen (`tests/symbols.txt`). The same list with its groups and ranges
 is in `tools/edrumsynth_ports.json` (`panel_ports`) and the TTL.
 
+The groups below are 0.3.0's. Since 0.5.1 the inputs are grouped as the
+zynthian widget's SEQ page (PLAN.md §20; same ports, indices and symbols):
+Seq Transport (`seq_mode`, `seq_play`, `seq_page`, `seq_step`), Seq Step,
+Seq Step Locks, Seq Track (`seq_track`, `seq_track_length`,
+`seq_euclid_fill`, `seq_euclid_rotation`), Seq Mutes, Seq Pattern
+(`seq_edit_pattern`, `seq_pattern`), Seq Kit / Song (`seq_kit_song`:
+`seq_kit`, `seq_song`, `seq_kit_autoload`, `seq_song_mode`), Seq Groove
+(`seq_groove`: `seq_shuffle`, `seq_tempo`), Seq Step Buttons, Seq Actions
+(`seq_euclid`, `seq_store_kit`, the clear, copy and paste triggers); 10
+groups, 16 pages.
+
 How the inputs act:
 - **Settings** (mode, play, tempo, kit autoload, mutes, the selection):
   applied from the first `run()` on and whenever they change.

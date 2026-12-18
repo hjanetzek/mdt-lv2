@@ -55,9 +55,12 @@ host's rate (§17; decision 3 revised). 0.4.1: zynthian's package catalog
   ("Synth"); "Percussion" only via `engine_config.json` defaults. New plugins
   are added disabled.
 - Pages: controllers sorted by `lv2:displayPriority` (group priority ×
-  1000000 + port priority), bucketed by `pg:group` (the group needs an
-  `lv2:symbol` and `lv2:name`), 4 per page ("Name 1", "Name 2" when a group
-  has more than 4). Ungrouped controls go to "Params".
+  1000000 + port priority; the group's only when above 0), descending,
+  bucketed by `pg:group` in the order of each group's first controller
+  (the group needs an `lv2:symbol` and `lv2:name`), 4 per page ("Name 1",
+  "Name 2" when a group has more than 4). Ungrouped controls go to
+  "Params". (`zynthian_engine_jalv.py` `get_lv2_controllers_dict`,
+  `zynthian_engine.py` `generate_ctrl_screens`; the same in all branches.)
 - Widgets come from `lv2:designation` on **plain float** ports (no
   `lv2:integer`, no scale points, not toggled):
   - envelope: `param:attack`, `param:decay`, `param:sustain`,
@@ -142,7 +145,8 @@ session):
    track order; within a voice: voice (volume, pan, ...), oscillator, amp
    EG, filter, transient, FM / mod osc, mod EG / velocity, LFO. Then the FX
    bus group and a global group (DJ filter, limiter). Morph is left out in
-   v1 (it needs a second kit as state).
+   v1 (it needs a second kit as state). (Since 0.5.1 the order is the
+   zynthian widget's, generated from its layout: §20.)
 7. **MIDI in, one stereo out.** An atom MIDI input first, then a stereo
    output group (`pg:mainOutput`), `lxr_engine_render()` (both mixes). LO /
    HI outputs later (Zynthian routes only the first two anyway).
@@ -220,7 +224,7 @@ engines, then the FX bus and globals, and writes:
 - ports with symbol, name (long name; the group gives the voice and
   category), range, default (the init kit's value), type and scale points,
   designation, `pg:group`, `lv2:displayPriority` (descending in page order,
-  so the pages show the LXR's order);
+  so the pages show the LXR's order; since 0.5.1 the widget's: §20);
 - symbols `<voice>_<category>_<name>` in `[a-z0-9_]`, e.g. `bd_osc_coarse`,
   `hh_ampeg_decay_open`; unique; frozen in a table the test checks.
 
@@ -923,3 +927,72 @@ Decisions (the user's: no backward compatibility):
 - Version 0.5.0 (`lv2:minorVersion 5`, `microVersion 0`): the state's
   format changed; DSP and ports didn't. The catalog entry
   (`tools/package_version.py`) and the tag are made at the release.
+
+## 20. 0.5.1 (2026-12-18): the pages in the widget's order
+
+Problem: zynthian's controller pages (the encoders, paging) came in the
+LXR's sub page order and the widget in its own (MIX with engine, level,
+pan, drive; MOD OSC / MOD WAVE; the SEQ page's sections), so paging
+through one didn't match the other, and the widget's highlighted encoder
+group wasn't a zynthian page.
+
+Decisions:
+
+- **Order = what the widget draws**, voice by voice (zynthian shows every
+  voice's pages, the widget one voice at a time): BD SOUND (MIX, OSC, AMP
+  EG, FILTER), BD MOD (TRANSIENT, MOD EG, FM, NOISE, MOD OSC, MOD WAVE,
+  LFO), TOM 1 ..., HI-HAT; FX (FX, FX 2, MASTER); SEQ (the transport row,
+  then the sub pages STEP, TRACK, PATTERN). The MOD tab shows only the
+  engine's sections, zynthian every engine group: the tab is built with
+  each engine and the orders merged (each kept, ties to the lower
+  engine): the declaration's own order. Groups the widget doesn't show
+  come after the shown ones of their voice (FX / master, sequencer); in a
+  group the widget's controls first, its buttons (triggers) next, the
+  rest last.
+- **One source**: `tools/page_order.py` builds the declaration headless
+  with the bundled uniwidgets runtime (no tkinter) and walks its node tree
+  (encoder groups as the runtime forms them, bound controls outside
+  sections, `zw.pulse` buttons; the header's controls, on every view, left
+  out) -> `tools/page_order.txt` (committed, like the TTL) ->
+  `tools/gen_ttl.c --order` sets the group and port priorities. Chosen
+  over an order table in `gen_ttl.c` that the widget would mirror: the
+  widget's layout (also `seq_view()`, which is code) is the reference,
+  and a changed layout changes the pages at the next `regenerate`.
+- **Every encoder group of the widget is one zynthian page** (`pages`
+  test, for every view: voice, tab, engine, SEQ sub page). That needed
+  groups to change where the widget's sections cut them differently:
+  - the voices' sample rate and audio out leave Mix for a group of their
+    own at the voice's end, *Voice* Rate / Out (Mix = the widget's MIX,
+    one page; the extra page comes last, not between MIX and OSC). The
+    ports stay where they are (moved to the group after collecting, so
+    indices don't change); the modulation target labels keep "Mix"
+    ("BD Mix Sample Rate"; the label takes the sub page's name);
+  - the sequencer's inputs as the SEQ page: Seq Transport (the transport
+    row: mode, play, edit page; with edit step), Seq Step, Seq Step Locks
+    (lock 1, lock 2, then their values: the widget's column of steppers),
+    Seq Track (edit track, length, Euclid steps, rotation), Seq Mutes, Seq
+    Pattern (edit pattern, pattern), Seq Kit / Song, Seq Groove (shuffle,
+    tempo), Seq Step Buttons (the grid's taps), Seq Actions (the buttons'
+    triggers); Seq Select is gone. Which ports are saved
+    (`pprops:notAutomatic`) is now a list in `panelNotSaved()`, the same
+    ports as before;
+  - Mod Osc stays one group of 7 (pages MOD OSC and MOD WAVE): with a
+    paging of 8 controls at once it stays whole; LFO (8) the same.
+- **Not padded**: Seq Pattern and Seq Groove are pages of two (the
+  widget's PATTERN and GROOVE sections), Amp EG, Transient, Mod EG, Noise
+  of three; voices are 14 pages each (even: pairs of pages stay aligned
+  with a voice's start; the SOUND tab = the first two pairs).
+- Unchanged: port indices, symbols, ranges, scale point labels, saved
+  ports, defaults, `ports.h`, presets. 74 + 10 input groups, 105 pages
+  (68 + 9, 104).
+- Checked against zynthian-ui's own code: `zynthian_lv2._get_plugin_ports`
+  (lilv), the priority line of `get_lv2_controllers_dict` and
+  `zynthian_engine.generate_ctrl_screens`, imported with stubs for the
+  rest, on the built bundle: the same 105 pages as the test's
+  reimplementation.
+- What zynthian's algorithm can't express: a page that is a part of a
+  group other than in fours from its start (so a section of fewer than 4
+  controls needs its own group: Seq Pattern, Seq Groove), a group's pages
+  apart (the Velocity and Rate / Out pages can't sit inside a voice's
+  other pages without groups of their own), and the widget's per-engine
+  views (zynthian shows every engine's groups; the inactive ones stay).
