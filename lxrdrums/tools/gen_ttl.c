@@ -4,9 +4,10 @@
  * from the drum engine's menu tables (engine/Synth_LXR), for every engine
  * on every voice slot.
  *
- *   gen_ttl BUNDLE_DIR PORTS_H PORTS_JSON   write the files
+ *   gen_ttl --order ORDER BUNDLE_DIR PORTS_H PORTS_JSON [MANIFEST_EXTRA]
+ *                                  write the files
  *   gen_ttl --symbols              list the control port symbols
- *   gen_ttl --pages                list the groups (Zynthian pages)
+ *   gen_ttl --order ORDER --pages  list the groups (Zynthian pages) in order
  *   gen_ttl --engines              the engine specific parameters of every
  *                                  slot and engine, and their ports
  *
@@ -19,6 +20,11 @@
  * are found from the engine's pages with each engine set on the slot
  * (lxr_engine_set_engine(), lxr_engine_page_param()): a parameter that has
  * the same name, kind and range with all four engines is shared.
+ *
+ * ORDER (tools/page_order.txt, written by tools/page_order.py from the
+ * zynthian widget) is the order in which the widget shows the controls:
+ * lv2:displayPriority follows it, so Zynthian's controller pages come in
+ * the widget's order (orderDisplay() below).
  *
  * PORTS_JSON (tools/edrumsynth_ports.json) is the port map for tools
  * (tools/snd2lv2.py, the LXR project converter): per control port its
@@ -59,7 +65,7 @@
 #define ZYNGUI_MODULE	"zynthian_widget_edrumsynth.py"	// lxrdrums/zyngui/
 #define ZYNGUI_HELP	"zynthian_widget_edrumsynth.html"
 #define MINOR_VERSION	5
-#define MICRO_VERSION	0
+#define MICRO_VERSION	1
 
 #define MAX_PORTS	400
 #define MAX_GROUPS	96
@@ -177,6 +183,14 @@ static const struct naming
 	{ G_MODOSC, "Veloc EG", "RepeatCt", "modosc_repeat", "Repeat", "Repeat", NULL },
 };
 #define NUM_NAMINGS (int) (sizeof namings / sizeof namings[0])
+
+// the Mix sub page's controls the zynthian widget doesn't show (0.5.1): in a
+// group of their own after the voice's others ("Bass Drum Rate / Out"), so
+// the Mix page is the widget's MIX section and the extra page comes last;
+// the ports stay where they are (indices, symbols)
+static const char *const outNamings[] = { "mix_sample_rate", "mix_out" };
+#define OUT_GROUP_SYM	"out"
+#define OUT_GROUP_NAME	"Rate / Out"
 
 // the FX bus (its page depends on the FX type: all its parameters, the
 // type specific ones after the common ones; P1-P4 mean something else per
@@ -324,7 +338,7 @@ typedef struct
 	int naming;				// voice parameters: the naming entry
 	uint8_t pos;				// the engine's page order (numbering duplicates)
 	int group;
-	int index;				// in the group
+	int prio;				// lv2:displayPriority (orderDisplay())
 } Port;
 
 typedef struct
@@ -332,6 +346,7 @@ typedef struct
 	char sym[32], name[64], shortName[32];
 	const char *cls;
 	int voice;				// -1: FX bus, master
+	int prio;				// lv2:displayPriority (orderDisplay())
 } Group;
 
 static Port ports[MAX_PORTS];
@@ -596,10 +611,29 @@ static void collect (void)
 				fprintf (stderr, "gen_ttl: group %s is empty\n", sym);
 				exit (1);
 			}
-			for (int i = first; i < numPorts; i++)
+		}
+
+		// the Rate / Out group (outNamings)
+		char osym[32], oname[64];
+		snprintf (osym, sizeof osym, "%s_" OUT_GROUP_SYM, voice->sym);
+		snprintf (oname, sizeof oname, "%s " OUT_GROUP_NAME, voice->name);
+		const int og = addGroup (osym, oname, OUT_GROUP_NAME, NULL, v);
+		int moved = 0;
+		for (int i = 0; i < numPorts; i++)
+		{
+			for (unsigned k = 0; k < sizeof outNamings / sizeof outNamings[0]; k++)
 			{
-				ports[i].index = i - first;
+				if (ports[i].slot == v && ports[i].naming >= 0 && !strcmp (namings[ports[i].naming].sym, outNamings[k]))
+				{
+					ports[i].group = og;
+					moved++;
+				}
 			}
+		}
+		if (!moved)
+		{
+			fprintf (stderr, "gen_ttl: %s is empty\n", osym);
+			exit (1);
 		}
 
 		// every parameter of every engine on this slot has exactly one
@@ -629,14 +663,12 @@ static void collect (void)
 	{
 		Port *p = addEnginePort (g, fxParams[i].param, fxParams[i].sym, fxParams[i].name);
 		p->comment = fxParams[i].comment;
-		p->index = (int) i;
 	}
 	g = addGroup ("master", "Master", "Master", NULL, -1);
 	for (unsigned i = 0; i < sizeof masterParams / sizeof masterParams[0]; i++)
 	{
 		Port *p = addEnginePort (g, masterParams[i].param, masterParams[i].sym, masterParams[i].name);
 		p->comment = masterParams[i].comment;
-		p->index = (int) i;
 	}
 	Port *p = newPort (g);
 	snprintf (p->sym, sizeof p->sym, "midi_mode");
@@ -649,7 +681,6 @@ static void collect (void)
 	p->max = 1;
 	p->slot = GLOBAL;
 	p->engines = ALL_ENGINES;
-	p->index = (int) (sizeof masterParams / sizeof masterParams[0]);
 	// v2.1 (0.2.0): the engine's own CC / NRPN map, off by default (the
 	// pedal, volume and panic CCs a Zynthian chain passes would change drum
 	// parameters behind the ports' backs)
@@ -665,7 +696,6 @@ static void collect (void)
 	p->max = 1;
 	p->slot = GLOBAL;
 	p->engines = ALL_ENGINES;
-	p->index = (int) (sizeof masterParams / sizeof masterParams[0]) + 1;
 
 	// full symbols of the FX bus and master ports (group prefix), checks
 	for (int i = 0; i < numPorts; i++)
@@ -762,7 +792,8 @@ static void targetLabel (uint8_t target, char *text, unsigned size)
 	{
 		// the group left out where the name says it ("FM Amount", "Pitch Mod")
 		const Port *p = &ports[found[0]];
-		const char *gname = groups[p->group].shortName;
+		// (a voice parameter: its sub page's name, also where it moved: Rate / Out)
+		const char *gname = p->naming >= 0 ? vgroups[namings[p->naming].group].shortName : groups[p->group].shortName;
 		if (!strcmp (gname, "Velocity") || !strcmp (gname, "FX Bus") || !strncmp (p->name, gname, strlen (gname)))
 		{
 			snprintf (text, size, "%s %s", vabbr, p->name);
@@ -813,20 +844,26 @@ typedef struct
 	float min, max, def;
 	const char *labels;	// PK_ENUM: "a|b|c" for min..max, or "@targets" (the modulation targets)
 	const char *comment;
+	int prio;		// lv2:displayPriority (orderDisplay())
 } PanelPort;
 
+// the groups as the zynthian widget's SEQ page has its controls (0.5.1): each
+// encoder group of the widget a Zynthian page of its own (Seq Pattern and
+// Seq Groove: two controls, as the widget's PATTERN and GROOVE sections);
+// the grid's step buttons and the widget's buttons (triggers) last
 static const struct
 {
 	const char *sym, *name;
 	int output;
 } panelGroups[] = {
-	{ "seq_transport", "Seq Transport", 0 },
-	{ "seq_pattern", "Seq Pattern", 0 },
-	{ "seq_select", "Seq Select", 0 },
+	{ "seq_transport", "Seq Transport", 0 },	// the widget's transport row: mode, play, page (and step)
 	{ "seq_step", "Seq Step", 0 },
 	{ "seq_locks", "Seq Step Locks", 0 },
 	{ "seq_track", "Seq Track", 0 },
 	{ "seq_mutes", "Seq Mutes", 0 },
+	{ "seq_pattern", "Seq Pattern", 0 },
+	{ "seq_kit_song", "Seq Kit / Song", 0 },
+	{ "seq_groove", "Seq Groove", 0 },
 	{ "seq_buttons", "Seq Step Buttons", 0 },
 	{ "seq_actions", "Seq Actions", 0 },
 	{ "seq_status", "Seq Status", 1 },
@@ -835,8 +872,8 @@ static const struct
 	{ "seq_read", "Seq Step Read", 1 },
 };
 #define NUM_PANEL_GROUPS (int) (sizeof panelGroups / sizeof panelGroups[0])
-enum { PG_TRANSPORT, PG_PATTERN, PG_SELECT, PG_STEP, PG_LOCKS, PG_TRACK, PG_MUTES, PG_BUTTONS, PG_ACTIONS, PG_STATUS,
-       PG_POSITIONS, PG_PAGE, PG_READ };
+enum { PG_TRANSPORT, PG_STEP, PG_LOCKS, PG_TRACK, PG_MUTES, PG_PATTERN, PG_KIT, PG_GROOVE, PG_BUTTONS, PG_ACTIONS,
+       PG_STATUS, PG_POSITIONS, PG_PAGE, PG_READ };
 
 static const char *const trackLabels = "Bass Drum|Tom 1|Tom 2|Snare|Cymbal|Hi-Hat Closed|Hi-Hat Open";
 static const char *const trackAbbr[7] = { "bd", "t1", "t2", "sd", "cy", "hhc", "hho" };
@@ -894,23 +931,23 @@ static void collectPanel (void)
 		  "(time:Position: rolling, bar / beat, tempo); Internal: its own tempo, started by Play");
 	addPanel ("seq_play", "Play", PG_TRANSPORT, PK_TOGGLE, 0, 1, 0, NULL,
 		  "Internal mode: on starts the sequencer at the start, off stops it (as the LXR's start / stop button)");
-	addPanel ("seq_tempo", "Tempo", PG_TRANSPORT, PK_INT, 20, 300, 120, NULL, "Internal mode: the tempo in BPM");
-	addPanel ("seq_shuffle", "Shuffle", PG_TRANSPORT, PK_INT, 0, 127, 0, NULL,
+	addPanel ("seq_tempo", "Tempo", PG_GROOVE, PK_INT, 20, 300, 120, NULL, "Internal mode: the tempo in BPM");
+	addPanel ("seq_shuffle", "Shuffle", PG_GROOVE, PK_INT, 0, 127, 0, NULL,
 		  "the edited pattern's shuffle (odd steps late by up to 2/3 of a step); the playing pattern's at once");
 	addPanel ("seq_pattern", "Pattern", PG_PATTERN, PK_INT, 0, 63, 0, NULL,
 		  "the pattern to play: it starts when the playing one ends (stopped: at once), as the LXR's pattern buttons");
-	addPanel ("seq_song_mode", "Song Mode", PG_PATTERN, PK_TOGGLE, 0, 1, 0, NULL,
+	addPanel ("seq_song_mode", "Song Mode", PG_KIT, PK_TOGGLE, 0, 1, 0, NULL,
 		  "on: the song plays its patterns in turn (from its start at the next start)");
-	addPanel ("seq_song", "Song", PG_PATTERN, PK_INT, 0, 63, 0, NULL, "the song song mode plays");
-	addPanel ("seq_kit_autoload", "Kit Autoload", PG_PATTERN, PK_TOGGLE, 0, 1, 1, NULL,
+	addPanel ("seq_song", "Song", PG_KIT, PK_INT, 0, 63, 0, NULL, "the song song mode plays");
+	addPanel ("seq_kit_autoload", "Kit Autoload", PG_KIT, PK_TOGGLE, 0, 1, 1, NULL,
 		  "on: a pattern loads its kit when it starts (the LXR's pattern change mode 'auto'); patterns without "
 		  "a kit in the project keep the sound");
-	addPanel ("seq_edit_pattern", "Edit Pattern", PG_SELECT, PK_INT, 0, 64, 64, NULL,
+	addPanel ("seq_edit_pattern", "Edit Pattern", PG_PATTERN, PK_INT, 0, 64, 64, NULL,
 		  "the pattern the panel edits: 0-63, 64 the playing one");
-	addPanel ("seq_track", "Edit Track", PG_SELECT, PK_ENUM, 0, 6, 0, trackLabels, "the track the panel edits");
-	addPanel ("seq_page", "Edit Page", PG_SELECT, PK_ENUM, 0, 3, 0, "1-16|17-32|33-48|49-64",
+	addPanel ("seq_track", "Edit Track", PG_TRACK, PK_ENUM, 0, 6, 0, trackLabels, "the track the panel edits");
+	addPanel ("seq_page", "Edit Page", PG_TRANSPORT, PK_ENUM, 0, 3, 0, "1-16|17-32|33-48|49-64",
 		  "the 16 steps the step buttons and the page outputs show");
-	addPanel ("seq_step", "Edit Step", PG_SELECT, PK_INT, 0, 15, 0, NULL,
+	addPanel ("seq_step", "Edit Step", PG_TRANSPORT, PK_INT, 0, 15, 0, NULL,
 		  "the step of the page the step fields edit (a step button selects it too)");
 	addPanel ("seq_step_velocity", "Velocity", PG_STEP, PK_INT, 0, 127, 127, NULL, "the selected step's velocity");
 	addPanel ("seq_step_note", "Note", PG_STEP, PK_INT, 0, 127, 60, NULL,
@@ -929,7 +966,7 @@ static void collectPanel (void)
 	addPanel ("seq_euclid_fill", "Euclid Steps", PG_TRACK, PK_INT, 1, 64, 4, NULL,
 		  "the Euclid generator: steps spread evenly over the track's length");
 	addPanel ("seq_euclid_rotation", "Euclid Rotation", PG_TRACK, PK_INT, 0, 63, 0, NULL, "the Euclid generator's rotation");
-	addPanel ("seq_euclid", "Euclid", PG_TRACK, PK_TRIGGER, 0, 1, 0, NULL,
+	addPanel ("seq_euclid", "Euclid", PG_ACTIONS, PK_TRIGGER, 0, 1, 0, NULL,
 		  "writes the Euclid pattern into the edited track (its steps replaced)");
 	for (int t = 0; t < 7; t++)
 	{
@@ -940,7 +977,7 @@ static void collectPanel (void)
 		addPanelN ("seq_button%d", "Step %d", NULL, i, PG_BUTTONS, PK_TRIGGER, 0, 1, 0,
 			   i == 1 ? "toggles the step of the page on the edited track, and selects it (the LXR's step buttons)" : NULL);
 	}
-	addPanel ("seq_kit", "Kit", PG_ACTIONS, PK_INT, 0, 64, 0, NULL, "the edited pattern's kit (0-63, 64 none)");
+	addPanel ("seq_kit", "Kit", PG_KIT, PK_INT, 0, 64, 0, NULL, "the edited pattern's kit (0-63, 64 none)");
 	addPanel ("seq_store_kit", "Store Kit", PG_ACTIONS, PK_TRIGGER, 0, 1, 0, NULL,
 		  "stores the sound (the kit as it is now) as the edited pattern's kit (none: into a free kit slot)");
 	addPanel ("seq_clear_track", "Clear Track", PG_ACTIONS, PK_TRIGGER, 0, 1, 0, NULL, "clears the edited track");
@@ -1048,23 +1085,283 @@ static void collectPanel (void)
 // (mode, play, tempo, pattern, song, kit autoload, mutes) stay saved.
 static int panelNotSaved (const PanelPort *p)
 {
-	switch (p->group)
+	static const char *const saved[] = { "seq_mode", "seq_play", "seq_tempo", "seq_pattern", "seq_song_mode", "seq_song",
+					     "seq_kit_autoload" };
+	if (panelGroups[p->group].output || p->group == PG_MUTES)
 	{
-	case PG_SELECT:
-	case PG_STEP:
-	case PG_LOCKS:
-	case PG_TRACK:
-	case PG_BUTTONS:
-	case PG_ACTIONS:
-		return 1;
-	default:
-		return !strcmp (p->sym, "seq_shuffle");
+		return 0;
 	}
+	for (unsigned i = 0; i < sizeof saved / sizeof saved[0]; i++)
+	{
+		if (!strcmp (p->sym, saved[i]))
+		{
+			return 0;
+		}
+	}
+	return 1;
 }
 
 static int panelOutput (const PanelPort *p)
 {
 	return panelGroups[p->group].output;
+}
+
+// ---- the display order (0.5.1): Zynthian's pages in the widget's order ----
+//
+// Zynthian (zynthian-ui, zyngine/zynthian_engine_jalv.py get_lv2_controllers_dict)
+// gives a control the priority port + 1000000 x group (lv2:displayPriority, a
+// group's if above 0), sorts all controls by it (descending), takes the groups
+// in the order their first control comes, and cuts each group into pages of 4
+// (zyngine/zynthian_engine.py generate_ctrl_screens): the pages follow the
+// groups' priorities, a page's controls the ports'.
+//
+// The order comes from the widget (ORDER, tools/page_order.txt): its encoder
+// groups and the controls outside sections ("group", "control"), its trigger
+// buttons ("button"). A group comes where its first such control is in the
+// widget's order (buttons don't place a group); groups the widget doesn't show
+// (Velocity, Rate / Out, the step buttons, the actions) after the others of
+// their voice (FX bus and master; the sequencer), in this file's order. In a
+// group: the widget's controls in its order, then its buttons, then the rest
+// in port order.
+
+#define NOT_SHOWN	0x7fffffff
+#define MAX_ORDER	(MAX_PORTS + MAX_PANEL)
+
+static struct
+{
+	char sym[48];
+	uint8_t button;
+} order[MAX_ORDER];
+static int numOrder;
+
+static int isInputSymbol (const char *sym)
+{
+	for (int i = 0; i < numPorts; i++)
+	{
+		if (!strcmp (ports[i].sym, sym))
+		{
+			return 1;
+		}
+	}
+	for (int i = 0; i < numPanel; i++)
+	{
+		if (!strcmp (panel[i].sym, sym))
+		{
+			return !panelOutput (&panel[i]);
+		}
+	}
+	return 0;
+}
+
+// ORDER: "group SYM...", "control SYM", "button SYM" lines, # comments
+static void readOrder (const char *path)
+{
+	FILE *f = fopen (path, "r");
+	if (!f)
+	{
+		fprintf (stderr, "gen_ttl: %s: can't open the page order\n", path);
+		exit (1);
+	}
+	char line[1024];
+	int ln = 0;
+	while (fgets (line, sizeof line, f))
+	{
+		ln++;
+		char *save = NULL, *kind = strtok_r (line, " \t\r\n", &save);
+		if (!kind || *kind == '#')
+		{
+			continue;
+		}
+		const int button = !strcmp (kind, "button");
+		if (!button && strcmp (kind, "group") && strcmp (kind, "control"))
+		{
+			fprintf (stderr, "gen_ttl: %s:%d: unknown entry %s\n", path, ln, kind);
+			exit (1);
+		}
+		for (char *sym; (sym = strtok_r (NULL, " \t\r\n", &save));)
+		{
+			if (!isInputSymbol (sym) || strlen (sym) >= sizeof order[0].sym || numOrder == MAX_ORDER)
+			{
+				fprintf (stderr, "gen_ttl: %s:%d: %s is no control port\n", path, ln, sym);
+				exit (1);
+			}
+			for (int i = 0; i < numOrder; i++)
+			{
+				if (!strcmp (order[i].sym, sym))
+				{
+					fprintf (stderr, "gen_ttl: %s:%d: %s twice\n", path, ln, sym);
+					exit (1);
+				}
+			}
+			snprintf (order[numOrder].sym, sizeof order[0].sym, "%s", sym);
+			order[numOrder++].button = (uint8_t) button;
+		}
+	}
+	fclose (f);
+}
+
+// a control's place in the widget's order; *button: shown as a button
+static int orderOf (const char *sym, int *button)
+{
+	for (int i = 0; i < numOrder; i++)
+	{
+		if (!strcmp (order[i].sym, sym))
+		{
+			*button = order[i].button;
+			return i;
+		}
+	}
+	*button = 0;
+	return NOT_SHOWN;
+}
+
+// the input groups (the voice, FX bus and master groups, then the panel's
+// inputs) as one list: d < numGroups a groups[] entry, else a panelGroups[] one
+#define NUM_DISPLAY	(MAX_GROUPS + NUM_PANEL_GROUPS)
+static int panelGroupPrio[NUM_PANEL_GROUPS];
+static int displayed[NUM_DISPLAY];	// the input groups in display order
+static int numDisplayed;
+
+typedef struct
+{
+	int key[3];	// sort key: class (0 the widget's control, 1 its button, 2 not shown), place, port
+	int port;	// ports[] index, or numPorts + panel[] index
+} Member;
+
+static int cmpKeys (const int *a, const int *b, int n)
+{
+	for (int i = 0; i < n; i++)
+	{
+		if (a[i] != b[i])
+		{
+			return a[i] < b[i] ? -1 : 1;
+		}
+	}
+	return 0;
+}
+
+static int cmpMember (const void *a, const void *b)
+{
+	return cmpKeys (((const Member *) a)->key, ((const Member *) b)->key, 3);
+}
+
+// the group's ports sorted (members), their count; *place: where the group
+// comes (its first control in the widget's order, NOT_SHOWN)
+static int groupMembers (int d, Member *m, int *place)
+{
+	int n = 0;
+	*place = NOT_SHOWN;
+	for (int i = 0; i < numPorts + numPanel; i++)
+	{
+		const int panelPort = i >= numPorts;
+		const int g = panelPort ? numGroups + panel[i - numPorts].group : ports[i].group;
+		if (g != d)
+		{
+			continue;
+		}
+		int button;
+		const int pos = orderOf (panelPort ? panel[i - numPorts].sym : ports[i].sym, &button);
+		m[n].key[0] = pos == NOT_SHOWN ? 2 : button;
+		m[n].key[1] = pos == NOT_SHOWN ? 0 : pos;
+		m[n].key[2] = i;
+		m[n].port = i;
+		if (pos != NOT_SHOWN && !button && pos < *place)
+		{
+			*place = pos;
+		}
+		n++;
+	}
+	qsort (m, (size_t) n, sizeof m[0], cmpMember);
+	return n;
+}
+
+static void orderDisplay (void)
+{
+	static Member m[MAX_PORTS + MAX_PANEL];
+	int key[NUM_DISPLAY][3], unitPlace[SLOTS + 2];
+	for (int u = 0; u < SLOTS + 2; u++)
+	{
+		unitPlace[u] = NOT_SHOWN;
+	}
+	// the units: the voices, the FX bus and master, the sequencer
+	int numInputs = 0, numOutputs = 0;
+	int unit[NUM_DISPLAY];
+	for (int d = 0; d < numGroups + NUM_PANEL_GROUPS; d++)
+	{
+		if (d >= numGroups && panelGroups[d - numGroups].output)
+		{
+			numOutputs++;
+			continue;
+		}
+		int place;
+		if (!groupMembers (d, m, &place))
+		{
+			fprintf (stderr, "gen_ttl: group %s is empty\n", d < numGroups ? groups[d].sym : panelGroups[d - numGroups].sym);
+			exit (1);
+		}
+		unit[d] = d >= numGroups ? SLOTS + 1 : groups[d].voice >= 0 ? groups[d].voice : SLOTS;
+		key[d][1] = place;
+		key[d][2] = d;
+		if (place < unitPlace[unit[d]])
+		{
+			unitPlace[unit[d]] = place;
+		}
+		displayed[numInputs++] = d;
+	}
+	for (int k = 0; k < numInputs; k++)
+	{
+		key[displayed[k]][0] = unitPlace[unit[displayed[k]]];
+	}
+	// insertion sort by (unit, place, the group's own order)
+	for (int k = 1; k < numInputs; k++)
+	{
+		const int d = displayed[k];
+		int j = k;
+		for (; j > 0 && cmpKeys (key[displayed[j - 1]], key[d], 3) > 0; j--)
+		{
+			displayed[j] = displayed[j - 1];
+		}
+		displayed[j] = d;
+	}
+	numDisplayed = numInputs;
+
+	// priorities: the first group highest, the output groups below the inputs
+	for (int k = 0; k < numInputs; k++)
+	{
+		const int d = displayed[k];
+		const int prio = numOutputs + numInputs - k;
+		if (d < numGroups)
+			groups[d].prio = prio;
+		else
+			panelGroupPrio[d - numGroups] = prio;
+		int place;
+		const int n = groupMembers (d, m, &place);
+		for (int i = 0; i < n; i++)
+		{
+			if (m[i].port < numPorts)
+				ports[m[i].port].prio = 100 - i;
+			else
+				panel[m[i].port - numPorts].prio = 100 - i;
+		}
+	}
+	for (int g = 0, k = 0; g < NUM_PANEL_GROUPS; g++)
+	{
+		if (panelGroups[g].output)
+		{
+			panelGroupPrio[g] = numOutputs - k++;
+			int place;
+			const int n = groupMembers (numGroups + g, m, &place);
+			for (int i = 0; i < n; i++)
+			{
+				panel[m[i].port - numPorts].prio = 100 - i;
+			}
+		}
+	}
+}
+
+static const char *displayName (int d)
+{
+	return d < numGroups ? groups[d].name : panelGroups[d - numGroups].name;
 }
 
 // the label of an enumeration value
@@ -1085,7 +1382,7 @@ static void panelLabel (const PanelPort *p, int v, char *text, unsigned size)
 	snprintf (text, size, "%.*s", s ? (int) (e ? e - s : (int) strlen (s)) : 0, s ? s : "");
 }
 
-static void writePanelPort (FILE *f, const PanelPort *p, int index, int prio)
+static void writePanelPort (FILE *f, const PanelPort *p, int index)
 {
 	const int output = panelOutput (p);
 	fprintf (f, " , [\n\t\ta lv2:%s , lv2:ControlPort ;\n\t\tlv2:index %d ;\n\t\tlv2:symbol \"%s\" ;\n\t\tlv2:name ",
@@ -1141,7 +1438,7 @@ static void writePanelPort (FILE *f, const PanelPort *p, int index, int prio)
 	{
 		fprintf (f, " ;\n\t\tlv2:portProperty pprops:notAutomatic");
 	}
-	fprintf (f, " ;\n\t\tpg:group <" URI "#%s> ;\n\t\tlv2:displayPriority %d\n\t]", panelGroups[p->group].sym, prio);
+	fprintf (f, " ;\n\t\tpg:group <" URI "#%s> ;\n\t\tlv2:displayPriority %d\n\t]", panelGroups[p->group].sym, p->prio);
 }
 
 static void valueLabel (const Port *p, int v, char *text, unsigned size)
@@ -1218,19 +1515,18 @@ static void writePlugin (FILE *f)
 	ttl_prefixes (f, "atom doap foaf lv2 midi param pg pprops rdf rdfs state time urid");
 
 	// the groups, lv2:displayPriority as Zynthian reads it (lv2core
-	// namespace): the first group highest; the sequencer's panel last
+	// namespace): the first page's group highest (orderDisplay())
 	ttl_output_group (f, URI);
-	const int allGroups = numGroups + NUM_PANEL_GROUPS;
 	for (int g = 0; g < numGroups; g++)
 	{
-		ttl_group (f, URI, groups[g].sym, groups[g].name, groups[g].cls, allGroups - g);
+		ttl_group (f, URI, groups[g].sym, groups[g].name, groups[g].cls, groups[g].prio);
 	}
 	for (int g = 0; g < NUM_PANEL_GROUPS; g++)
 	{
 		if (panelGroups[g].output)
-			ttl_output_control_group (f, URI, panelGroups[g].sym, panelGroups[g].name, NUM_PANEL_GROUPS - g);
+			ttl_output_control_group (f, URI, panelGroups[g].sym, panelGroups[g].name, panelGroupPrio[g]);
 		else
-			ttl_group (f, URI, panelGroups[g].sym, panelGroups[g].name, NULL, NUM_PANEL_GROUPS - g);
+			ttl_group (f, URI, panelGroups[g].sym, panelGroups[g].name, NULL, panelGroupPrio[g]);
 	}
 
 	// the state's property (the sequencer's project)
@@ -1316,12 +1612,11 @@ static void writePlugin (FILE *f)
 			fprintf (f, " ;\n\t\tlv2:designation %s", p->designation);
 		}
 		fprintf (f, " ;\n\t\tpg:group <" URI "#%s> ;\n\t\tlv2:displayPriority %d\n\t]", groups[p->group].sym,
-			 100 - p->index);
+			 p->prio);
 	}
-	for (int i = 0, inGroup = 0; i < numPanel; i++)
+	for (int i = 0; i < numPanel; i++)
 	{
-		inGroup = i > 0 && panel[i - 1].group == panel[i].group ? inGroup + 1 : 0;
-		writePanelPort (f, &panel[i], PORT_CONTROL0 + numPorts + i, 100 - inGroup);
+		writePanelPort (f, &panel[i], PORT_CONTROL0 + numPorts + i);
 	}
 	fprintf (f, " .\n");
 }
@@ -1598,7 +1893,9 @@ static void writePortsJson (FILE *f)
 	fprintf (f, "{\n\t\"comment\": \"generated by tools/gen_ttl.c from the drum engine's tables: do not edit. "
 		    "A port's value = the engine's value - offset; param: the engine (LXR kit) parameter number, null for "
 		    "the plugin's own ports; engines: the slot engines the port is sent for; kit: in kit presets; "
-		    "kit_init: the init kit's value (engine value)\",\n");
+		    "kit_init: the init kit's value (engine value); priority: lv2:displayPriority (groups: the group's; "
+		    "Zynthian sorts the controls by port priority + 1000000 x group priority, takes the groups in that "
+		    "order and makes pages of 4 controls per group)\",\n");
 	fprintf (f, "\t\"uri\": \"" URI "\",\n\t\"version\": \"0.%d.%d\",\n", MINOR_VERSION, MICRO_VERSION);
 	fprintf (f, "\t\"first_control_index\": %d,\n\t\"kit_size\": %u,\n\t\"kit_name_size\": 8,\n", PORT_CONTROL0,
 		 lxr_engine_kit_size ());
@@ -1633,6 +1930,21 @@ static void writePortsJson (FILE *f)
 		 ports[midiMode].sym);
 	fprintf (f, "\t\"lxr_cc_port\": { \"symbol\": \"%s\", \"values\": { \"off\": 0, \"on\": 1 } },\n", ports[lxrCc].sym);
 
+	// the groups: inputs in display order (Zynthian's pages), then the outputs
+	fprintf (f, "\t\"groups\": [\n");
+	for (int k = 0; k < numDisplayed + NUM_PANEL_GROUPS; k++)
+	{
+		int d = k < numDisplayed ? displayed[k] : numGroups + k - numDisplayed;
+		if (k >= numDisplayed && !panelGroups[d - numGroups].output)
+			continue;
+		const int prio = d < numGroups ? groups[d].prio : panelGroupPrio[d - numGroups];
+		fprintf (f, "%s\t\t{ \"symbol\": \"%s\", \"name\": ", k ? ",\n" : "",
+			 d < numGroups ? groups[d].sym : panelGroups[d - numGroups].sym);
+		jsonString (f, displayName (d));
+		fprintf (f, ", \"direction\": \"%s\", \"priority\": %d }", k < numDisplayed ? "input" : "output", prio);
+	}
+	fprintf (f, "\n\t],\n");
+
 	uint8_t init[256];
 	lxr_engine_init ();
 	lxr_engine_get_kit (init, lxr_engine_kit_size ());
@@ -1642,7 +1954,8 @@ static void writePortsJson (FILE *f)
 		const Port *p = &ports[i];
 		fprintf (f, "\t\t{ \"symbol\": \"%s\", \"index\": %d, \"name\": ", p->sym, PORT_CONTROL0 + i);
 		jsonString (f, p->name);
-		fprintf (f, ", \"group\": \"%s\", \"type\": \"%s\", ", groups[p->group].sym, types[p->type]);
+		fprintf (f, ", \"group\": \"%s\", \"priority\": %d, \"type\": \"%s\", ", groups[p->group].sym, p->prio,
+			 types[p->type]);
 		if (p->type == CTL_PARAM)
 			fprintf (f, "\"param\": %u, ", p->param);
 		else
@@ -1699,8 +2012,9 @@ static void writePortsJson (FILE *f)
 		const PanelPort *p = &panel[i];
 		fprintf (f, "\t\t{ \"symbol\": \"%s\", \"index\": %d, \"name\": ", p->sym, PORT_CONTROL0 + numPorts + i);
 		jsonString (f, p->name);
-		fprintf (f, ", \"group\": \"%s\", \"direction\": \"%s\", \"kind\": \"%s\", \"min\": %g, \"max\": %g",
-			 panelGroups[p->group].sym, panelOutput (p) ? "output" : "input", kinds[p->kind], p->min, p->max);
+		fprintf (f, ", \"group\": \"%s\", \"priority\": %d, \"direction\": \"%s\", \"kind\": \"%s\", \"min\": %g, "
+			    "\"max\": %g",
+			 panelGroups[p->group].sym, p->prio, panelOutput (p) ? "output" : "input", kinds[p->kind], p->min, p->max);
 		if (!panelOutput (p))
 		{
 			fprintf (f, ", \"default\": %g, \"saved\": %s", p->def, panelNotSaved (p) ? "false" : "true");
@@ -1773,52 +2087,56 @@ int main (int argc, char **argv)
 		}
 		return 0;
 	}
-	if (argc == 2 && !strcmp (argv[1], "--pages"))
-	{
-		// the Zynthian pages: 4 controls per page per group
-		int pages = 0;
-		for (int g = 0; g < numGroups; g++)
-		{
-			int n = 0;
-			for (int i = 0; i < numPorts; i++)
-			{
-				n += ports[i].group == g;
-			}
-			printf ("%-32s %2d controls, %d page%s\n", groups[g].name, n, (n + 3) / 4, n > 4 ? "s" : "");
-			pages += (n + 3) / 4;
-		}
-		int panelControls = 0;
-		for (int g = 0; g < NUM_PANEL_GROUPS; g++)
-		{
-			int n = 0;
-			for (int i = 0; i < numPanel; i++)
-			{
-				n += panel[i].group == g;
-			}
-			if (panelGroups[g].output)
-			{
-				printf ("%-32s %2d outputs\n", panelGroups[g].name, n);
-				continue;
-			}
-			printf ("%-32s %2d controls, %d page%s\n", panelGroups[g].name, n, (n + 3) / 4, n > 4 ? "s" : "");
-			pages += (n + 3) / 4;
-			panelControls += n;
-		}
-		printf ("panel: %d inputs, %d outputs\n", panelControls, numPanel - panelControls);
-		printf ("%d groups, %d controls, %d pages\n", numGroups, numPorts, pages);
-		return 0;
-	}
 	if (argc == 2 && !strcmp (argv[1], "--engines"))
 	{
 		printEngines ();
 		return 0;
 	}
-	if (argc != 4 && argc != 5)
+	if (argc < 4 || strcmp (argv[1], "--order") || (argc != 4 && argc != 6 && argc != 7)
+	    || (argc == 4 && strcmp (argv[3], "--pages")))
 	{
-		fprintf (stderr, "usage: gen_ttl BUNDLE_DIR PORTS_H PORTS_JSON [MANIFEST_EXTRA] | --symbols | --pages | --engines\n");
+		fprintf (stderr, "usage: gen_ttl --order ORDER BUNDLE_DIR PORTS_H PORTS_JSON [MANIFEST_EXTRA] | --order ORDER --pages "
+				 "| --symbols | --engines\n");
 		return 2;
 	}
+	readOrder (argv[2]);
+	orderDisplay ();
+	if (argc == 4)
+	{
+		// the Zynthian pages: 4 controls per page per group, in display order
+		int pages = 0, controls = 0, panelGroupsIn = 0;
+		for (int k = 0; k < numDisplayed; k++)
+		{
+			const int d = displayed[k];
+			int n = 0;
+			for (int i = 0; i < numPorts + numPanel; i++)
+			{
+				n += (i < numPorts ? ports[i].group : numGroups + panel[i - numPorts].group) == d;
+			}
+			printf ("%-32s %2d controls, %d page%s\n", displayName (d), n, (n + 3) / 4, n > 4 ? "s" : "");
+			pages += (n + 3) / 4;
+			controls += n;
+			panelGroupsIn += d >= numGroups;
+		}
+		for (int g = 0; g < NUM_PANEL_GROUPS; g++)
+		{
+			if (panelGroups[g].output)
+			{
+				int n = 0;
+				for (int i = 0; i < numPanel; i++)
+				{
+					n += panel[i].group == g;
+				}
+				printf ("%-32s %2d outputs\n", panelGroups[g].name, n);
+			}
+		}
+		printf ("%d input groups (%d of the panel), %d controls (%d of the panel), %d pages\n", numDisplayed,
+			panelGroupsIn, controls, controls - numPorts, pages);
+		return 0;
+	}
 
+	argv += 2;
+	argc -= 2;
 	FILE *f = ttl_open (argv[1], "manifest.ttl");
 	writeManifest (f, argc == 5 ? argv[4] : NULL);
 	fclose (f);

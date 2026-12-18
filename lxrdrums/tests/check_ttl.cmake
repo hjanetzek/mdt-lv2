@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Hannes Janetzek
 # the committed TTL, src/ports.h and tools/edrumsynth_ports.json == what tools/gen_ttl.c writes now
-# (-DGEN -DSRC -DOUT)
+# from the committed page order (-DGEN -DSRC -DOUT)
 file (MAKE_DIRECTORY ${OUT})
-execute_process (COMMAND ${GEN} ${OUT} ${OUT}/ports.h ${OUT}/edrumsynth_ports.json ${SRC}/tools/factory_patterns.manifest.ttl RESULT_VARIABLE rc)
+execute_process (COMMAND ${GEN} --order ${SRC}/tools/page_order.txt ${OUT} ${OUT}/ports.h ${OUT}/edrumsynth_ports.json ${SRC}/tools/factory_patterns.manifest.ttl RESULT_VARIABLE rc)
 if (NOT rc EQUAL 0)
 	message (FATAL_ERROR "gen_ttl failed")
 endif ()
