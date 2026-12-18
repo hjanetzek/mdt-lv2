@@ -11,7 +11,8 @@ length darker (0.3.1: the edited track's); the transport, the selected step's fi
 the values to fine-tune on steppers (- / + buttons, held: repeat). A section is an encoder group: a touched control selects it
 and the four knobs drive it; arrows: up/down the voice, left/right the group (SEQ: left/right the
 step, up/down the track; at the ends of the page left/right turn the page); Z the native
-controller pages.
+controller pages, which come in this widget's order, an encoder group a page (the plugin's
+lv2:displayPriority is generated from what build() draws: mdt-lv2's lxrdrums/tools/page_order.py).
 
 Shipped in eDrumSynth's own bundle (mdt-lv2: lxrdrums/zyngui/), declared in its manifest.ttl as a
 zyngui:widget. The library: an installed uniwidgets whose API fits this declaration (our Qt UI,
@@ -99,7 +100,9 @@ ALL = set(range(4))
 DRUM, SNARE, CYM, HAT = 0, 1, 2, 3
 
 # Per-voice sections: (title, [(suffix, short label, engines)]); "*" stands for the slot prefix.
-# One section = one encoder group (at most four controls).
+# One section = one encoder group (at most four controls). This order (and seq_view's) is zynthian's
+# page order: the plugin's priorities follow it (lxrdrums/tools/page_order.py, regenerate), every
+# encoder group one controller page (tests/pages_test.py)
 SOUND = [
     ("MIX", [("mix_engine", "ENGINE", ALL), ("mix_volume", "LEVEL", ALL), ("mix_pan", "PAN", ALL),
              ("mix_drive", "DRIVE", ALL)]),
