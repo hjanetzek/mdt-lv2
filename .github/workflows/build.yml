@@ -65,7 +65,7 @@ jobs:
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends build-essential cmake ninja-build pkg-config \
-            ca-certificates python3 lv2-dev liblilv-dev lilv-utils sordi
+            ca-certificates python3 lv2-dev liblilv-dev lilv-utils sordi python3-lilv
       - uses: actions/checkout@v7
       - name: The tag matches the plugin version and package/
         if: github.ref_type == 'tag'

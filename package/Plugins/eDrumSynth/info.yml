@@ -1,5 +1,5 @@
 title: "eDrumSynth"
-version: "0.5.0"
+version: "0.5.1"
 icon: "Art/edrumsynth.png"
 author: "Hannes Janetzek (eDrumSynth); Erica Synths (LXR firmware), OpenElixir-02, MicroDexed-touch (engine); uniwidgets (widget library)"
 license: "GPL-3.0-only"
